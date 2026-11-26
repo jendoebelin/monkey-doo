@@ -1,0 +1,104 @@
+<div id="game">
+  <video id="cam" playsinline muted hidden></video>
+  <canvas id="cv"></canvas>
+
+  <div id="hud" hidden>
+    <div class="chip" id="h-score"><small>Score</small><b>0</b></div>
+    <div class="chip" id="h-combo" hidden><small>Combo</small><b>x1</b></div>
+    <div class="grow"></div>
+    <div class="chip" id="h-lives" hidden></div>
+    <div class="chip" id="h-time"><small id="h-wave">Wave 1</small><b>0:40</b></div>
+    <button id="b-pause" type="button" aria-label="Pause">II</button>
+  </div>
+  <div id="feed" aria-hidden="true"></div>
+  <div id="board" hidden></div>
+  <div id="banner" hidden></div>
+  <div id="toast" hidden></div>
+
+  <section class="screen" id="s-menu">
+    <h1 class="logo">Monkey<span>Doo</span></h1>
+    <p class="tag">See it. Eat it. Fling it.</p>
+    <div class="stack">
+      <button class="btn" id="m-solo" type="button">Rampage<small>Solo. Endless waves. Three strikes and it's back to the enclosure.</small></button>
+      <button class="btn pink" id="m-party" type="button">Pass the Phone<small>2 to 6 players, one device, 75 seconds each.</small></button>
+      <button class="btn cream" id="m-live" type="button">Live Poo-Off<small id="m-live-note">Everyone on their own phone, same round, live scores.</small></button>
+    </div>
+    <div class="stack">
+      <button class="tog" id="t-cam" type="button" aria-pressed="false"><i></i><span>Passthrough camera<small id="t-cam-note">Fling at people in your actual room.</small></span></button>
+      <button class="tog" id="t-gyro" type="button" aria-pressed="false"><i></i><span>Look-around aiming<small id="t-gyro-note">Turn your body. The crowd surrounds you.</small></span></button>
+      <button class="tog" id="t-snd" type="button" aria-pressed="true"><i></i><span>Sound<small>Splats, toots and screaming.</small></span></button>
+    </div>
+    <div class="row">
+      <button class="btn sm brown" id="m-how" type="button">How to play</button>
+      <button class="btn sm brown" id="m-menu-food" type="button">The menu</button>
+    </div>
+    <p class="muted center" id="m-best"></p>
+  </section>
+
+  <section class="screen" id="s-how" hidden>
+    <h2>How to be a menace</h2>
+    <div class="card"><h3>1. Eat</h3><p>Tap food hanging from the vines or dropped on the ground. Every food digests into a different kind of ammunition.</p></div>
+    <div class="card"><h3>2. Fling</h3><p>Tap where you want it to land. It takes a moment to get there, so lead the joggers. Hold your finger down to hose with The Runs.</p></div>
+    <div class="card"><h3>3. Don't get netted</h3><p>Zookeepers march straight at you. Hit them until they give up. Everyone else is just having a worse day than they planned.</p></div>
+    <div class="card"><h3>Stick or pad?</h3><p>Arrow keys or a gamepad stick move a crosshair. Space or button A does everything. Esc or Start pauses.</p></div>
+    <button class="btn" data-go="s-menu" type="button">Got it</button>
+  </section>
+
+  <section class="screen" id="s-food" hidden>
+    <h2>Today's menu</h2>
+    <div class="grid2" id="food-list"></div>
+    <button class="btn" data-go="s-menu" type="button">Back</button>
+  </section>
+
+  <section class="screen" id="s-party" hidden>
+    <h2>Pass the Phone</h2>
+    <p class="center">Everyone gets 75 seconds in the same park. Highest score wins bragging rights and nothing else.</p>
+    <div class="stack" id="party-names"></div>
+    <div class="row">
+      <button class="btn sm cream" id="party-less" type="button">Fewer</button>
+      <button class="btn sm cream" id="party-more" type="button">More</button>
+    </div>
+    <button class="btn pink" id="party-go" type="button">Start</button>
+    <button class="btn sm brown" data-go="s-menu" type="button">Back</button>
+  </section>
+
+  <section class="screen" id="s-handoff" hidden>
+    <h2 id="hand-title">Pass the phone</h2>
+    <p class="center" id="hand-sub"></p>
+    <ul class="list" id="hand-scores"></ul>
+    <button class="btn pink" id="hand-go" type="button">I'm ready</button>
+  </section>
+
+  <section class="screen" id="s-live" hidden>
+    <h2>Live Poo-Off</h2>
+    <p class="center" id="live-status">Connecting…</p>
+    <label class="stack"><span class="muted">Your monkey name</span><input type="text" id="live-name" maxlength="16" autocomplete="off"></label>
+    <label class="stack"><span class="muted">Room code (share it, or type a friend's)</span><input type="text" id="live-code" maxlength="8" autocomplete="off" autocapitalize="characters"></label>
+    <button class="btn sm cream" id="live-join" type="button">Join room</button>
+    <ul class="list" id="live-peers"></ul>
+    <button class="btn pink" id="live-go" type="button" disabled>Start round for everyone</button>
+    <button class="btn sm brown" id="live-back" type="button">Back</button>
+  </section>
+
+  <section class="screen glass" id="s-break" hidden>
+    <h2 id="break-title">Bathroom break</h2>
+    <p class="center" id="break-sub"></p>
+    <div class="stack" id="break-picks"></div>
+  </section>
+
+  <section class="screen glass" id="s-pause" hidden>
+    <h2>Holding it in</h2>
+    <button class="btn" id="p-resume" type="button">Resume</button>
+    <button class="btn sm brown" id="p-quit" type="button">Quit to menu</button>
+  </section>
+
+  <section class="screen glass" id="s-over" hidden>
+    <h2 id="over-title">Caught!</h2>
+    <p class="center" id="over-sub"></p>
+    <div class="big" id="over-score">0</div>
+    <ul class="list" id="over-list"></ul>
+    <div class="grid2" id="over-stats"></div>
+    <button class="btn pink" id="over-again" type="button">Again</button>
+    <button class="btn sm brown" id="over-menu" type="button">Menu</button>
+  </section>
+</div>
