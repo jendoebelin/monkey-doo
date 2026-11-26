@@ -50,7 +50,8 @@ function drawBackdrop() {
   for (const z of [2.2, 3.1, 4.4, 6.2, 9.6]) { const y = hy + CAM_H * cam.f / z; ctx.fillRect(0, y, W, Math.max(1, cam.f / z * 0.04)); }
 }
 function drawCanopy() {
-  ctx.fillStyle = Pass.on ? 'rgba(18,99,63,.82)' : '#12633f';
+  const grey = Style.id === 'sign';
+  ctx.fillStyle = Pass.on ? (grey ? 'rgba(60,68,80,.82)' : 'rgba(18,99,63,.82)') : grey ? '#4a5361' : '#12633f';
   const n = Math.ceil(W / 46) + 2, off = ((cam.yaw * cam.f) % 46 + 46) % 46;
   ctx.beginPath(); ctx.moveTo(0, 0);
   for (let i = -1; i < n; i++) { const x = i * 46 - off; ctx.quadraticCurveTo(x + 23, 46 + 16 * sr(i + Math.floor(cam.yaw * cam.f / 46), 7), x + 46, 8); }
@@ -126,12 +127,20 @@ function drawOverlays() {
 }
 
 function render() {
+  if (G.state === 'lab') { Lab.render(); return; }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   const playing = G.state !== 'menu';
   ctx.save();
   if (G.shake > 0) ctx.translate(frand(-1, 1) * G.shake * 9, frand(-1, 1) * G.shake * 9);
-  if (!Pass.on) drawBackdrop();
+  if (!Pass.on) {
+    drawBackdrop();
+    if (Style.id === 'sign') {      // the sign world is grey: only food and what you fling have colour
+      ctx.globalCompositeOperation = 'saturation';
+      if (ctx.globalCompositeOperation === 'saturation') { ctx.fillStyle = '#808080'; ctx.fillRect(-20, -20, W + 40, H + 40); }
+      ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(236,238,240,.38)'; ctx.fillRect(-20, -20, W + 40, H + 40);
+    }
+  }
   for (const d of G.decals) { const P = proj(d.th, 0, d.z); if (P.x < -200 || P.x > W + 200) continue; ctx.save(); ctx.translate(P.x, P.y); ctx.scale(1, 0.3); ctx.globalAlpha = 0.85; blob(0, 0, d.r * P.s, d.col, d.seed); ctx.restore(); }
   if (playing) Room.draw();
   const items = [];
@@ -139,7 +148,7 @@ function render() {
   for (const c of G.clouds) items.push([c.z - 0.01, 1, c]);
   for (const f of G.foods) if (!f.vine) items.push([f.z - 0.02, 2, f]);
   items.sort((a, b) => b[0] - a[0]);
-  for (const [, kind, o] of items) { if (kind === 0) drawPerson(o); else if (kind === 1) drawCloud(o); else drawFood(o); }
+  for (const [, kind, o] of items) { if (kind === 0) drawFigure(o); else if (kind === 1) drawCloud(o); else drawFood(o); }
   if (G.rollers) for (const r of G.rollers) { const P = proj(r.th, 0.3, r.z); drawPoo(P.x, P.y, P.s * 0.3, { col: r.col, fx: 'brick' }, G.t * 12 * r.dir); }
   drawCanopy();
   for (const f of G.foods) if (f.vine) drawFood(f);

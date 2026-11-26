@@ -237,20 +237,21 @@ function star(x, y, r, col) {
   for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, rad = i % 2 ? r * 0.35 : r; ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
   ctx.closePath(); ctx.fill();
 }
-function drawBubble(p) {
+function drawBubble(p, st, minY) {
+  st = st || Style.id; const plate = st === 'sign';        // sign people speak in wayfinding plates, paper people in scraps
   if (p.sayT <= 0 || !p.say) return;
   const b = personBox(p); if (b.x < -60 || b.x > W + 60) return;
   const fs = clamp(b.h * 0.075, 11, 17);
   ctx.font = `800 ${fs}px ${getComputedStyleFont()}`; ctx.textAlign = 'center';
-  const words = p.say.split(' '), lines = []; let cur = '';
+  const words = (plate ? p.say.toUpperCase() : p.say).split(' '), lines = []; let cur = '';
   for (const w of words) { if (ctx.measureText(cur + ' ' + w).width > 150 && cur) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; }
   lines.push(cur);
   const bw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16, bh = lines.length * fs * 1.2 + 10;
-  const x = clamp(b.x, bw / 2 + 6, W - bw / 2 - 6), y = Math.max(70 + bh, b.y - b.h - 12);
-  ctx.globalAlpha = clamp(p.sayT * 3, 0, 1); ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+  const x = clamp(b.x, bw / 2 + 6, W - bw / 2 - 6), y = Math.max((minY === undefined ? 70 : minY) + bh, b.y - b.h - (plate ? b.h * 0.2 : 0) - 12);
+  ctx.globalAlpha = clamp(p.sayT * 3, 0, 1); ctx.fillStyle = plate ? SLATE : st === 'paper' ? PAPER : '#fff'; ctx.strokeStyle = plate ? '#fff' : INK; ctx.lineWidth = plate ? 3 : 2;
   rr(x - bw / 2, y - bh, bw, bh, 9); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(x - 6, y - 1); ctx.lineTo(x + 6, y - 1); ctx.lineTo(clamp(b.x, x - bw / 2 + 8, x + bw / 2 - 8), y + 9); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = INK; lines.forEach((l, i) => ctx.fillText(l, x, y - bh + 6 + fs * (i + 0.9) * 1.1));
+  ctx.fillStyle = plate ? '#fff' : INK; lines.forEach((l, i) => ctx.fillText(l, x, y - bh + 6 + fs * (i + 0.9) * 1.1));
   ctx.globalAlpha = 1;
 }
 let _font = null;

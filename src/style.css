@@ -152,4 +152,13 @@ input[type="text"] {
 .grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
 .grid2 > div { background: rgba(0,0,0,.28); border-radius: 10px; padding: 6px 9px; font-size: 13px; font-weight: 700; }
 .grid2 b { color: var(--banana); }
+/* Pick a look: the canvas shows through, one band per art style */
+#s-style { background: none; gap: 6px; padding-block: 10px; overflow: hidden; }
+#s-style::before, #s-style::after { display: none; }
+#s-style > * { max-width: none; }
+.lab-row { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 4px solid var(--ink); }
+.lab-row .chip b { font-family: var(--font-display); font-size: 18px; letter-spacing: .5px; }
+.lab-row .chip small { text-transform: none; letter-spacing: 0; font-size: 11px; opacity: .85; }
+.lab-row .btn { flex: none; }
+#style-back { align-self: center; max-width: 300px; }
 @media (prefers-reduced-motion: reduce) { #banner, #feed div { animation: none; } }

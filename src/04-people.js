@@ -36,7 +36,7 @@ function spawnKeeper() {
 }
 const liveCount = () => G.people.reduce((n, p) => n + (p.gone || p.state === 'flee' ? 0 : 1), 0);
 
-function speak(p, text) { p.say = text || pick(p.def.q); p.sayT = 2.2; }
+function speak(p, text) { p.say = text || (Style.id === 'sign' && Math.random() < 0.45 ? fpick(SIGN_CAPTIONS) : fpick(p.def.q)); p.sayT = 2.2; }
 function personBox(p) {
   const P = proj(p.th, 0, p.z), w = p.h * 0.44 * p.wide * P.s * (p.def.prop === 'cart' ? 1.5 : 1), hgt = p.h * P.s;
   return { x: P.x, y: P.y, w, h: hgt, s: P.s };

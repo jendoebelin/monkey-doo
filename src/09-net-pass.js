@@ -183,7 +183,7 @@ function boot() {
   resize(); window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(cv);
   wireMenus(); wireToggles(); Net.ready = Net.init();
-  window.MonkeyDoo = { G, cam, FOODS, PEOPLE, spawnFood, digest, makePerson, FOOD_BY_ID, PERSON_BY_ID, spawnKeeper, fling, personBox, Net, Input, Gyro, Pass, Room, step: (dt) => { if (G.state === 'play') update(dt); }, render, startGame, endRound, actAt };   // for tinkering and tests
+  window.MonkeyDoo = { G, cam, FOODS, PEOPLE, spawnFood, digest, makePerson, FOOD_BY_ID, PERSON_BY_ID, spawnKeeper, fling, personBox, Net, Input, Gyro, Pass, Room, Lab, Style, step: (dt) => { if (G.state === 'play') update(dt); }, render, startGame, endRound, actAt };   // for tinkering and tests
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode !== 'live') pause(); });
   requestAnimationFrame(frame);
 }

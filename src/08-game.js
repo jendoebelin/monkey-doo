@@ -214,6 +214,10 @@ function wireMenus() {
   $('m-party').addEventListener('click', () => { renderPartyNames(); go('s-party'); });
   $('m-how').addEventListener('click', () => go('s-how'));
   $('m-menu-food').addEventListener('click', () => go('s-food'));
+  $('m-style').addEventListener('click', () => Lab.open());
+  $('style-back').addEventListener('click', () => { setState('menu'); go('s-menu'); });
+  for (const b of document.querySelectorAll('[data-use]')) b.addEventListener('click', () => { Style.set(b.dataset.use); Lab.mark(); toast(Style.names[Style.id] + ' it is. Start a round to play with it.', 2200); });
+  $('m-style').textContent = 'Look: ' + Style.names[Style.id];
   $('party-more').addEventListener('click', () => { if (G.party.names.length < 6) { G.party.names.push('Monkey ' + (G.party.names.length + 1)); renderPartyNames(); } });
   $('party-less').addEventListener('click', () => { if (G.party.names.length > 2) { G.party.names.pop(); renderPartyNames(); } });
   $('party-go').addEventListener('click', () => { G.party.scores = []; G.party.i = 0; G.party.seed = 1 + Math.floor(Math.random() * 1e9); G.mode = 'party'; showHandoff(); });
@@ -233,7 +237,7 @@ let lastTs = 0;
 function frame(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0); lastTs = ts;
   pollControls(dt); Gyro.apply(); camUpdate();
-  if (G.state === 'play') update(dt);
+  if (G.state === 'play') update(dt); else if (G.state === 'lab') Lab.update(dt);
   render();
   requestAnimationFrame(frame);
 }
