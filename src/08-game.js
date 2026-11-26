@@ -132,8 +132,39 @@ function update(dt) {
   updateHud();
   if (G.state === 'play' && G.time <= 0) { if (G.mode === 'solo') showBreak(); else endRound(); }
 }
-function pause() { if (G.state === 'play') { setState('paused'); go('s-pause'); } }
+function pause() {
+  if (G.state !== 'play') return;
+  setState('paused'); go('s-pause'); quitArmed(false);
+  $('pause-score').textContent = 'Score so far: ' + G.score.toLocaleString() + (G.mode === 'solo' ? ' on wave ' + G.wave : '');
+}
 function resume() { if (G.state === 'paused') setState('play'); }
+
+// A screen that appears while the player is still mashing the glass stays locked until they have had at least
+// minMs to look at it AND have stopped tapping for quietMs. Every tap while locked restarts the quiet timer.
+function guardScreen(id, minMs = 1200, quietMs = 550) {
+  const sec = $(id), bar = sec.querySelector('.guard i'), t0 = performance.now(); let last = t0;
+  sec.classList.add('locked'); sec.guardPoke = () => { last = performance.now(); };
+  const tick = () => {
+    const now = performance.now(), need = Math.max(t0 + minMs, last + quietMs);
+    if (bar) bar.style.transform = 'scaleX(' + clamp(1 - (need - now) / minMs, 0, 1) + ')';
+    if (now >= need || sec.hidden) { sec.classList.remove('locked'); sec.guardPoke = null; return; }
+    setTimeout(tick, 60);
+  };
+  tick();
+}
+function wireGuards() {
+  for (const id of ['s-break', 's-over', 's-handoff']) {
+    const sec = $(id);
+    sec.addEventListener('click', (e) => { if (sec.classList.contains('locked')) { e.stopPropagation(); e.preventDefault(); if (sec.guardPoke) sec.guardPoke(); } }, true);
+    sec.addEventListener('pointerdown', () => { if (sec.guardPoke) sec.guardPoke(); }, true);
+  }
+}
+let quitTimer = 0;
+function quitArmed(on) {
+  const b = $('p-quit'); clearTimeout(quitTimer); b.classList.toggle('sure', on);
+  b.textContent = on ? 'Tap again to end this run' : 'Quit to menu';
+  if (on) quitTimer = setTimeout(() => quitArmed(false), 3500);
+}
 
 // ---------- solo: mutation pick between waves ----------
 function showBreak() {
@@ -149,7 +180,7 @@ function showBreak() {
     b.addEventListener('click', () => { m.apply(G.mods, G); G.taken[m.id] = (G.taken[m.id] || 0) + 1; G.wave++; beginWave(); setState('play'); });
     box.appendChild(b);
   }
-  go('s-break');
+  go('s-break'); guardScreen('s-break');
 }
 
 // ---------- end of round, per mode ----------
@@ -176,7 +207,7 @@ function endRound() {
     const best = store.get('best', 0), isBest = G.score > best; if (isBest) store.set('best', G.score);
     $('over-title').textContent = 'Caught on wave ' + G.wave; Sfx.sad();
     $('over-sub').textContent = 'Rank: ' + rankFor(G.score) + (isBest ? '. New personal best!' : '. Best: ' + Math.max(best, G.score).toLocaleString());
-    $('over-again').textContent = 'Escape again'; show('over-again', true); go('s-over'); refreshBest();
+    $('over-again').textContent = 'Escape again'; show('over-again', true); go('s-over'); guardScreen('s-over'); refreshBest();
   } else if (G.mode === 'party') {
     const P = G.party; P.scores[P.i] = G.score; P.i++; Sfx.fanfare();
     if (P.i < P.names.length) showHandoff();
@@ -184,7 +215,7 @@ function endRound() {
       const rows = P.names.map((n, i) => ({ name: n, score: P.scores[i] })), top = [...rows].sort((a, b) => b.score - a.score)[0];
       $('over-title').textContent = top.name + ' wins'; $('over-sub').textContent = 'Crowned ' + rankFor(top.score) + '. Everyone else has to wash their hands.';
       $('over-score').textContent = top.score.toLocaleString(); scoreList($('over-list'), rows);
-      $('over-again').textContent = 'Rematch'; go('s-over');
+      $('over-again').textContent = 'Rematch'; go('s-over'); guardScreen('s-over');
     }
   } else { Net.finish(); }
 }
@@ -203,7 +234,7 @@ function showHandoff() {
   $('hand-title').textContent = 'Pass the phone to ' + P.names[P.i];
   $('hand-sub').textContent = P.i === 0 ? '75 seconds. No lives. Getting netted costs 500 points.' : 'Score to beat: ' + Math.max(...P.scores.slice(0, P.i)).toLocaleString();
   scoreList($('hand-scores'), P.names.slice(0, P.i).map((n, i) => ({ name: n, score: P.scores[i] })));
-  go('s-handoff');
+  go('s-handoff'); if (P.i > 0) guardScreen('s-handoff');
 }
 function refreshBest() { const b = store.get('best', 0); $('m-best').textContent = b ? 'Personal best: ' + b.toLocaleString() + ' (' + rankFor(b) + ')' : 'No one has been ruined yet.'; }
 
@@ -224,14 +255,24 @@ function wireMenus() {
   $('hand-go').addEventListener('click', () => startGame('party', G.party.seed));
   $('b-pause').addEventListener('click', pause);
   $('p-resume').addEventListener('click', resume);
-  $('p-quit').addEventListener('click', toMenu);
+  $('p-quit').addEventListener('click', () => { if ($('p-quit').classList.contains('sure')) { quitArmed(false); toMenu(); } else quitArmed(true); });
+  wireGuards();
+  for (const [id, name] of Object.entries(Style.names)) {      // change the look without leaving the run
+    const b = el('button', 'btn sm cream', name); b.type = 'button'; b.dataset.look = id;
+    b.addEventListener('click', () => { Style.set(id); Lab.mark(); });
+    $('pause-looks').appendChild(b);
+  }
+  Lab.mark();
   $('over-menu').addEventListener('click', toMenu);
   $('over-again').addEventListener('click', () => { if (G.mode === 'solo') startGame('solo'); else if (G.mode === 'party') $('party-go').click(); else Net.backToLobby(); });
   const fl = $('food-list');
   for (const f of FOODS) { const d = el('div'); d.appendChild(document.createTextNode(f.e + ' ' + f.food + ' → ')); d.appendChild(el('b', '', f.buff ? BUFF_NAMES[f.buff] : f.poo)); d.appendChild(el('div', 'muted', f.desc)); fl.appendChild(d); }
   refreshBest();
 }
-function toMenu() { if (G.mode === 'live') Net.leave(); clearWorld(); G.mode = 'solo'; setState('menu'); go('s-menu'); refreshBest(); }
+function toMenu() {
+  if (G.mode === 'solo' && G.state !== 'menu' && G.score > store.get('best', 0)) store.set('best', G.score);   // a run you walk away from still counts
+  if (G.mode === 'live') Net.leave(); clearWorld(); G.mode = 'solo'; setState('menu'); go('s-menu'); refreshBest();
+}
 
 let lastTs = 0;
 function frame(ts) {

@@ -6,7 +6,11 @@ const Lab = {
     this.cast = ['tourist', 'granny', 'keeper', 'clown', 'jogger', 'bride'].map((id, i) => { const p = makePerson(PERSON_BY_ID[id], { th: 0, z: 7, dir: i % 2 ? -1 : 1 }); G.people.pop(); p.alpha = 1; p.slot = i; return p; });
     this.mark();
   },
-  mark() { for (const b of document.querySelectorAll('[data-use]')) { const on = b.dataset.use === Style.id; b.disabled = on; b.textContent = on ? 'In use' : 'Use this'; } $('m-style').textContent = 'Look: ' + Style.names[Style.id]; },
+  mark() {    // keep every look control (menu button, comparison screen, pause screen) showing the current choice
+    for (const b of document.querySelectorAll('[data-use]')) { const on = b.dataset.use === Style.id; b.disabled = on; b.textContent = on ? 'In use' : 'Use this'; }
+    for (const b of document.querySelectorAll('[data-look]')) { const on = b.dataset.look === Style.id; b.classList.toggle('pink', on); b.classList.toggle('cream', !on); b.setAttribute('aria-pressed', String(on)); }
+    $('m-style').textContent = 'Look: ' + Style.names[Style.id];
+  },
   // An 8-second loop: stroll, get hit one after another, panic, reset. Each loop shows a different kind of ammo.
   update(dt) {
     G.t += dt; this.t += dt;

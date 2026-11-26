@@ -76,6 +76,7 @@
     <h2 id="hand-title">Pass the phone</h2>
     <p class="center" id="hand-sub"></p>
     <ul class="list" id="hand-scores"></ul>
+    <div class="guard"><span>Stop tapping and pass the phone.</span><b><i></i></b></div>
     <button class="btn pink" id="hand-go" type="button">I'm ready</button>
   </section>
 
@@ -93,12 +94,18 @@
   <section class="screen glass" id="s-break" hidden>
     <h2 id="break-title">Bathroom break</h2>
     <p class="center" id="break-sub"></p>
+    <div class="guard"><span>Hands off for a second. Read the cards first.</span><b><i></i></b></div>
     <div class="stack" id="break-picks"></div>
   </section>
 
   <section class="screen glass" id="s-pause" hidden>
     <h2>Holding it in</h2>
+    <p class="center" id="pause-score"></p>
     <button class="btn" id="p-resume" type="button">Resume</button>
+    <div class="stack">
+      <p class="muted center">Change the look. Your run stays exactly where it is.</p>
+      <div class="row" id="pause-looks"></div>
+    </div>
     <button class="btn sm brown" id="p-quit" type="button">Quit to menu</button>
   </section>
 
@@ -108,6 +115,7 @@
     <div class="big" id="over-score">0</div>
     <ul class="list" id="over-list"></ul>
     <div class="grid2" id="over-stats"></div>
+    <div class="guard"><span>Hands off for a second.</span><b><i></i></b></div>
     <button class="btn pink" id="over-again" type="button">Again</button>
     <button class="btn sm brown" id="over-menu" type="button">Menu</button>
   </section>

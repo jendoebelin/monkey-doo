@@ -98,7 +98,7 @@ const Net = {
     const top = others.sort((a, b) => b.score - a.score)[0]; this.zapN++;
     this.set({ z: { n: this.zapN, to: top.score > G.score ? top.id : '*' } }); floatText(W / 2, H * 0.3, top.score > G.score ? 'SMEARED ' + top.name + '!' : 'SMEARED EVERYONE!', '#ff4fa3', 22);
   },
-  finish() { this.set({ s: G.score, st: 'done' }); Sfx.fanfare(); $('over-again').textContent = 'Back to lobby'; this.renderResults(); go('s-over'); },
+  finish() { this.set({ s: G.score, st: 'done' }); Sfx.fanfare(); $('over-again').textContent = 'Back to lobby'; this.renderResults(); go('s-over'); guardScreen('s-over'); },
   renderResults() {
     const rows = this.peers.filter((p) => p.st !== 'lobby' || p.me).map((p) => ({ name: p.name, score: p.me ? G.score : p.score, me: p.me, note: p.st === 'play' && !p.me ? '(still flinging)' : '' }));
     if (!rows.length) rows.push({ name: this.me.n || 'You', score: G.score, me: true });
