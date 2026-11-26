@@ -64,23 +64,9 @@ function drawPerson(p) {
   let skin = f.sick > 0 ? '#a9c77a' : d.outfit === 'stripe' ? '#f7f7f7' : d.outfit === 'clown' ? '#fbeee6' : L.skin;
   let hair = L.hair;
   if (gold) { top = '#f2c200'; bottom = '#d9a900'; skin = '#ffe066'; hair = '#c99a00'; }
-  // Pose: a few eased numbers drive the whole rig, so states blend into each other instead of snapping.
-  const still = frozen || gold, run = !still && (p.state === 'flee' || f.burn > 0);
-  const pk = still ? 0 : (p.pk || 0);                       // 0 calm .. 1 panicking
-  const mv = still ? 0 : (p.mv === undefined ? 1 : p.mv);   // 0 standing .. 1 moving
-  const ph = p.phase, sn = Math.sin(ph), cs = Math.cos(ph), gait = GAITS[d.id] || GAITS.walk;
-  const front = p.state === 'hunt' || (p.state === 'stagger' && p.prev === 'hunt');   // walking at the camera, not across it
-  const dir = front ? 0 : p.dir;
-  const ht = G.t - (p.hitAt === undefined ? -9 : p.hitAt), hk = !still && ht >= 0 && ht < 1 ? Math.exp(-5 * ht) : 0;   // recoil spring after a hit
-  const breath = still ? 0 : Math.sin(G.t * 2 + p.id) * u * 0.004;
-  const bob = mv * Math.abs(cs) * u * gait.bob * (run ? 1.8 : 1) + (f.burn > 0 && !still ? Math.abs(sn) * u * 0.03 : 0);
-  const sway = still ? 0 : mv * sn * u * gait.sway + (f.trip > 0 ? Math.sin(G.t * 6) * u * 0.035 : 0) + (f.stuck > 0 ? Math.sin(G.t * 9) * u * 0.012 : 0);
-  const lean = still ? 0 : dir * mv * (run ? 0.13 : 0.035) - hk * 0.3 * Math.cos(ht * 15) * (p.hitSide || 1) + (f.sick > 0 ? Math.sin(G.t * 2.2 + p.id) * 0.05 : 0);
-  const squash = still ? 1 : 1 + hk * 0.12 * Math.sin(ht * 22) + (f.stuck > 0 ? Math.sin(G.t * 9) * 0.035 : 0);
-  const headTilt = still ? 0 : -lean * 0.6 + sn * 0.035 * mv + (f.trip > 0 ? Math.sin(G.t * 6) * 0.2 : 0) + pk * Math.sin(ph * 2) * 0.06;
-  const lookX = still || front ? 0 : dir * mv * (1 - pk) * u * 0.092 * 0.2;
-  const bw = u * 0.105 * p.wide;                       // half torso width
-  const hipY = -u * 0.46, shY = -u * 0.76, headY = -u * 0.885, hr = u * 0.092;
+  // The rig lives in poseOf() (065-styles.js). Every look draws from that one pose, so they can never move differently.
+  const S = poseOf(p, 0);
+  const { still, run, pk, front, dir, bob, sway, lean, squash, headTilt, lookX, breath, bw, hipY, shY, headY, hr } = S;
 
   ctx.save(); ctx.translate(b.x, b.y); ctx.globalAlpha = p.alpha * far; ctx.lineWidth = lw; ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, bw * 2, u * 0.03, 0, 0, TAU); ctx.fill();
@@ -96,22 +82,14 @@ function drawPerson(p) {
   // --- legs: rubber-hose limbs with a knee, feet that lift and plant ---
   const skirt = d.outfit === 'gown' || d.outfit === 'floral', suitAll = d.outfit === 'hazmat' || d.outfit === 'banana';
   const legW = u * 0.06 * Math.sqrt(p.wide);
-  const stride = u * (gait.stride || 0.06) * mv * (run ? 1.5 : 1), lift = u * gait.lift * mv * (run ? 1.9 : 1);
   const legCol = suitAll ? (d.outfit === 'banana' ? '#3b3b3b' : top) : d.outfit === 'sport' || d.outfit === 'tank' || d.outfit === 'crop' ? skin : bottom;
   const shoeCol = gold ? '#c99a00' : d.outfit === 'clown' ? '#e63946' : d.outfit === 'sport' ? '#ffffff' : suitAll ? legCol : '#2a1c12';
-  const leg = (side, s, c) => {
-    const hx = side * bw * 0.5 + sway * 0.6, ground = -u * 0.015;
-    let fx = side * bw * 0.42 + dir * s * stride, fy = ground - Math.max(0, c) * lift;
-    if (front) { fx = side * bw * 0.55; fy = ground - Math.max(0, s) * lift * 1.2; }
-    if (f.stuck > 0) { fx = side * bw * 0.6; fy = ground; }
-    const up = ground - fy;                                   // how far this foot is off the floor
-    const kx = (hx + fx) / 2 + (front ? side * (u * 0.012 + up * 0.9) : dir * (u * 0.03 + up * 1.6)), ky = (hipY + fy) / 2 - up * 0.5;
-    limb2(hx, hipY, kx, ky, fx, fy, legW, legCol);
+  for (const lg of S.legs) {
+    limb2(lg.hx, hipY, lg.kx, lg.ky, lg.fx, lg.fy, legW, legCol);
     const big = d.outfit === 'clown' ? 1.6 : 1;
     ctx.fillStyle = shoeCol; ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.beginPath();
-    ctx.ellipse(fx + (front ? 0 : dir * legW * 0.4 * big), fy + legW * 0.12, legW * 0.95 * big, legW * 0.55 * big, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  };
-  leg(-1, sn, cs); leg(1, -sn, -cs);
+    ctx.ellipse(lg.fx + (front ? 0 : dir * legW * 0.4 * big), lg.fy + legW * 0.12, legW * 0.95 * big, legW * 0.55 * big, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  }
   ctx.save(); ctx.translate(sway * 0.6, 0);
   if (skirt) { ctx.fillStyle = top; ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(-bw, hipY - u * 0.05); ctx.lineTo(bw, hipY - u * 0.05); ctx.lineTo(bw * (d.outfit === 'gown' ? 2.3 : 1.6), -u * (d.outfit === 'gown' ? 0.03 : 0.2)); ctx.lineTo(-bw * (d.outfit === 'gown' ? 2.3 : 1.6), -u * (d.outfit === 'gown' ? 0.03 : 0.2)); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   else if (legCol === skin) { ctx.fillStyle = bottom; ctx.strokeStyle = INK; rr(-bw, hipY - u * 0.03, bw * 2, u * 0.11, u * 0.02); ctx.fill(); ctx.stroke(); }
@@ -121,26 +99,7 @@ function drawPerson(p) {
   // --- arms and torso: everything above the hips sways, leans and recoils together ---
   ctx.translate(sway, hipY); ctx.rotate(lean); ctx.translate(0, -hipY + breath);
   const armW = u * 0.05 * Math.sqrt(p.wide), armCol = d.outfit === 'tank' || d.outfit === 'crop' || d.outfit === 'hawaii' ? skin : top;
-  const panic = pk > 0.5;
-  const hand = (side) => {
-    let c;   // where this hand rests when calm
-    if (p.state === 'pose' && d.prop === 'selfie') c = side > 0 ? [bw + u * 0.14, shY - u * 0.08] : [-bw - u * 0.07, shY - u * 0.03 + Math.sin(G.t * 5) * u * 0.012];
-    else if (p.state === 'pose' && d.prop === 'camera') c = [side * bw * 0.5, headY + hr * 0.6];
-    else if (d.prop === 'phone' && side < 0) c = [-bw * 0.9, headY + hr * 0.4];
-    else if (d.prop === 'cart') c = [side * bw * 1.2, hipY - u * 0.02];
-    else if (d.prop === 'dumbbell' && side > 0) c = [bw + u * 0.1, shY - u * 0.08 + Math.sin(G.t * 4 + p.id) * u * 0.06];
-    else if (d.prop === 'net' && side > 0) c = [bw * 1.5, shY + u * 0.14];
-    else if (d.prop === 'umbrella' && side < 0) c = [-bw * 1.3, shY + u * 0.12];
-    else if (d.shieldKind === 'box' && p.shield > 0) c = [side * (bw + u * 0.08) + Math.sin(G.t * 3 + side) * u * 0.02, shY + u * 0.03 + Math.cos(G.t * 2.3 + side * 2) * u * 0.06];   // feeling the invisible wall
-    else if (f.sick > 0) c = [side * bw * 0.4, hipY - u * 0.1];                                                    // clutching the stomach
-    else if (d.id === 'jogger') c = [side * (bw + u * 0.02), shY + u * 0.15 - side * sn * u * 0.07 * mv];             // pumping elbows
-    else if (front) c = [side * (bw + u * 0.035), hipY + u * 0.02 - side * sn * u * 0.035 * mv];
-    else c = [side * (bw + u * 0.03) + dir * side * sn * u * gait.arm * mv, hipY + u * 0.02 - Math.abs(sn) * u * 0.02 * mv];
-    const w = f.trip > 0 ? [side * (bw + u * 0.13), shY - u * 0.04 + side * Math.sin(G.t * 6) * u * 0.17]         // dancing
-      : [side * (bw + u * 0.12 + Math.sin(ph * 1.7 + side) * u * 0.045), shY - u * 0.2 + Math.cos(ph * 2.1 + side * 1.3) * u * 0.07];   // flailing
-    return [lerp(c[0], w[0], pk), lerp(c[1], w[1], pk)];
-  };
-  const hl = hand(-1), hrr = hand(1);
+  const panic = S.panic, [hl, hrr] = S.hands;
   const arm = (side, h) => { const sx = side * bw, sy = shY + u * 0.02; limb2(sx, sy, (sx + h[0]) / 2 + side * u * 0.07, (sy + h[1]) / 2 + u * 0.055, h[0], h[1], armW, armCol); };
   backProps();
   arm(-1, hl);

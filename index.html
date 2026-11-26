@@ -238,6 +238,7 @@ input[type="text"] {
     <div class="card"><h3>1. Eat</h3><p>Tap food hanging from the vines or dropped on the ground. Every food digests into a different kind of ammunition.</p></div>
     <div class="card"><h3>2. Fling</h3><p>Tap where you want it to land. It takes a moment to get there, so lead the joggers. Hold your finger down to hose with The Runs.</p></div>
     <div class="card"><h3>3. Don't get netted</h3><p>Zookeepers march straight at you. Hit them until they give up. Everyone else is just having a worse day than they planned.</p></div>
+    <div class="card"><h3>Three looks</h3><p>Cartoon, sign people or paper cut-outs. Pick one on the title screen, or switch from the pause screen in the middle of a run.</p></div>
     <div class="card"><h3>Stick or pad?</h3><p>Arrow keys or a gamepad stick move a crosshair. Space or button A does everything. Esc or Start pauses.</p></div>
     <button class="btn" data-go="s-menu" type="button">Got it</button>
   </section>
@@ -250,9 +251,9 @@ input[type="text"] {
 
   <section class="screen" id="s-style" hidden>
     <h2>Pick a look</h2>
-    <div class="lab-row" data-style="cartoon"><span class="chip"><b>Cartoon</b><small>What you have now</small></span><button class="btn sm" data-use="cartoon" type="button">Use this</button></div>
+    <div class="lab-row" data-style="cartoon"><span class="chip"><b>Cartoon</b><small>Full colour, bendy and loud</small></span><button class="btn sm" data-use="cartoon" type="button">Use this</button></div>
     <div class="lab-row" data-style="sign"><span class="chip"><b>Sign people</b><small>Grey world. You bring the colour.</small></span><button class="btn sm" data-use="sign" type="button">Use this</button></div>
-    <div class="lab-row" data-style="paper"><span class="chip"><b>Paper cut-outs</b><small>Stop-motion puppets on sticks</small></span><button class="btn sm" data-use="paper" type="button">Use this</button></div>
+    <div class="lab-row" data-style="paper"><span class="chip"><b>Paper cut-outs</b><small>Stop-motion puppets in a pop-up park</small></span><button class="btn sm" data-use="paper" type="button">Use this</button></div>
     <button class="btn sm brown" id="style-back" type="button">Back to menu</button>
   </section>
 
@@ -1115,23 +1116,9 @@ function drawPerson(p) {
   let skin = f.sick > 0 ? '#a9c77a' : d.outfit === 'stripe' ? '#f7f7f7' : d.outfit === 'clown' ? '#fbeee6' : L.skin;
   let hair = L.hair;
   if (gold) { top = '#f2c200'; bottom = '#d9a900'; skin = '#ffe066'; hair = '#c99a00'; }
-  // Pose: a few eased numbers drive the whole rig, so states blend into each other instead of snapping.
-  const still = frozen || gold, run = !still && (p.state === 'flee' || f.burn > 0);
-  const pk = still ? 0 : (p.pk || 0);                       // 0 calm .. 1 panicking
-  const mv = still ? 0 : (p.mv === undefined ? 1 : p.mv);   // 0 standing .. 1 moving
-  const ph = p.phase, sn = Math.sin(ph), cs = Math.cos(ph), gait = GAITS[d.id] || GAITS.walk;
-  const front = p.state === 'hunt' || (p.state === 'stagger' && p.prev === 'hunt');   // walking at the camera, not across it
-  const dir = front ? 0 : p.dir;
-  const ht = G.t - (p.hitAt === undefined ? -9 : p.hitAt), hk = !still && ht >= 0 && ht < 1 ? Math.exp(-5 * ht) : 0;   // recoil spring after a hit
-  const breath = still ? 0 : Math.sin(G.t * 2 + p.id) * u * 0.004;
-  const bob = mv * Math.abs(cs) * u * gait.bob * (run ? 1.8 : 1) + (f.burn > 0 && !still ? Math.abs(sn) * u * 0.03 : 0);
-  const sway = still ? 0 : mv * sn * u * gait.sway + (f.trip > 0 ? Math.sin(G.t * 6) * u * 0.035 : 0) + (f.stuck > 0 ? Math.sin(G.t * 9) * u * 0.012 : 0);
-  const lean = still ? 0 : dir * mv * (run ? 0.13 : 0.035) - hk * 0.3 * Math.cos(ht * 15) * (p.hitSide || 1) + (f.sick > 0 ? Math.sin(G.t * 2.2 + p.id) * 0.05 : 0);
-  const squash = still ? 1 : 1 + hk * 0.12 * Math.sin(ht * 22) + (f.stuck > 0 ? Math.sin(G.t * 9) * 0.035 : 0);
-  const headTilt = still ? 0 : -lean * 0.6 + sn * 0.035 * mv + (f.trip > 0 ? Math.sin(G.t * 6) * 0.2 : 0) + pk * Math.sin(ph * 2) * 0.06;
-  const lookX = still || front ? 0 : dir * mv * (1 - pk) * u * 0.092 * 0.2;
-  const bw = u * 0.105 * p.wide;                       // half torso width
-  const hipY = -u * 0.46, shY = -u * 0.76, headY = -u * 0.885, hr = u * 0.092;
+  // The rig lives in poseOf() (065-styles.js). Every look draws from that one pose, so they can never move differently.
+  const S = poseOf(p, 0);
+  const { still, run, pk, front, dir, bob, sway, lean, squash, headTilt, lookX, breath, bw, hipY, shY, headY, hr } = S;
 
   ctx.save(); ctx.translate(b.x, b.y); ctx.globalAlpha = p.alpha * far; ctx.lineWidth = lw; ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, bw * 2, u * 0.03, 0, 0, TAU); ctx.fill();
@@ -1147,22 +1134,14 @@ function drawPerson(p) {
   // --- legs: rubber-hose limbs with a knee, feet that lift and plant ---
   const skirt = d.outfit === 'gown' || d.outfit === 'floral', suitAll = d.outfit === 'hazmat' || d.outfit === 'banana';
   const legW = u * 0.06 * Math.sqrt(p.wide);
-  const stride = u * (gait.stride || 0.06) * mv * (run ? 1.5 : 1), lift = u * gait.lift * mv * (run ? 1.9 : 1);
   const legCol = suitAll ? (d.outfit === 'banana' ? '#3b3b3b' : top) : d.outfit === 'sport' || d.outfit === 'tank' || d.outfit === 'crop' ? skin : bottom;
   const shoeCol = gold ? '#c99a00' : d.outfit === 'clown' ? '#e63946' : d.outfit === 'sport' ? '#ffffff' : suitAll ? legCol : '#2a1c12';
-  const leg = (side, s, c) => {
-    const hx = side * bw * 0.5 + sway * 0.6, ground = -u * 0.015;
-    let fx = side * bw * 0.42 + dir * s * stride, fy = ground - Math.max(0, c) * lift;
-    if (front) { fx = side * bw * 0.55; fy = ground - Math.max(0, s) * lift * 1.2; }
-    if (f.stuck > 0) { fx = side * bw * 0.6; fy = ground; }
-    const up = ground - fy;                                   // how far this foot is off the floor
-    const kx = (hx + fx) / 2 + (front ? side * (u * 0.012 + up * 0.9) : dir * (u * 0.03 + up * 1.6)), ky = (hipY + fy) / 2 - up * 0.5;
-    limb2(hx, hipY, kx, ky, fx, fy, legW, legCol);
+  for (const lg of S.legs) {
+    limb2(lg.hx, hipY, lg.kx, lg.ky, lg.fx, lg.fy, legW, legCol);
     const big = d.outfit === 'clown' ? 1.6 : 1;
     ctx.fillStyle = shoeCol; ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.beginPath();
-    ctx.ellipse(fx + (front ? 0 : dir * legW * 0.4 * big), fy + legW * 0.12, legW * 0.95 * big, legW * 0.55 * big, 0, 0, TAU); ctx.fill(); ctx.stroke();
-  };
-  leg(-1, sn, cs); leg(1, -sn, -cs);
+    ctx.ellipse(lg.fx + (front ? 0 : dir * legW * 0.4 * big), lg.fy + legW * 0.12, legW * 0.95 * big, legW * 0.55 * big, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  }
   ctx.save(); ctx.translate(sway * 0.6, 0);
   if (skirt) { ctx.fillStyle = top; ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(-bw, hipY - u * 0.05); ctx.lineTo(bw, hipY - u * 0.05); ctx.lineTo(bw * (d.outfit === 'gown' ? 2.3 : 1.6), -u * (d.outfit === 'gown' ? 0.03 : 0.2)); ctx.lineTo(-bw * (d.outfit === 'gown' ? 2.3 : 1.6), -u * (d.outfit === 'gown' ? 0.03 : 0.2)); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   else if (legCol === skin) { ctx.fillStyle = bottom; ctx.strokeStyle = INK; rr(-bw, hipY - u * 0.03, bw * 2, u * 0.11, u * 0.02); ctx.fill(); ctx.stroke(); }
@@ -1172,26 +1151,7 @@ function drawPerson(p) {
   // --- arms and torso: everything above the hips sways, leans and recoils together ---
   ctx.translate(sway, hipY); ctx.rotate(lean); ctx.translate(0, -hipY + breath);
   const armW = u * 0.05 * Math.sqrt(p.wide), armCol = d.outfit === 'tank' || d.outfit === 'crop' || d.outfit === 'hawaii' ? skin : top;
-  const panic = pk > 0.5;
-  const hand = (side) => {
-    let c;   // where this hand rests when calm
-    if (p.state === 'pose' && d.prop === 'selfie') c = side > 0 ? [bw + u * 0.14, shY - u * 0.08] : [-bw - u * 0.07, shY - u * 0.03 + Math.sin(G.t * 5) * u * 0.012];
-    else if (p.state === 'pose' && d.prop === 'camera') c = [side * bw * 0.5, headY + hr * 0.6];
-    else if (d.prop === 'phone' && side < 0) c = [-bw * 0.9, headY + hr * 0.4];
-    else if (d.prop === 'cart') c = [side * bw * 1.2, hipY - u * 0.02];
-    else if (d.prop === 'dumbbell' && side > 0) c = [bw + u * 0.1, shY - u * 0.08 + Math.sin(G.t * 4 + p.id) * u * 0.06];
-    else if (d.prop === 'net' && side > 0) c = [bw * 1.5, shY + u * 0.14];
-    else if (d.prop === 'umbrella' && side < 0) c = [-bw * 1.3, shY + u * 0.12];
-    else if (d.shieldKind === 'box' && p.shield > 0) c = [side * (bw + u * 0.08) + Math.sin(G.t * 3 + side) * u * 0.02, shY + u * 0.03 + Math.cos(G.t * 2.3 + side * 2) * u * 0.06];   // feeling the invisible wall
-    else if (f.sick > 0) c = [side * bw * 0.4, hipY - u * 0.1];                                                    // clutching the stomach
-    else if (d.id === 'jogger') c = [side * (bw + u * 0.02), shY + u * 0.15 - side * sn * u * 0.07 * mv];             // pumping elbows
-    else if (front) c = [side * (bw + u * 0.035), hipY + u * 0.02 - side * sn * u * 0.035 * mv];
-    else c = [side * (bw + u * 0.03) + dir * side * sn * u * gait.arm * mv, hipY + u * 0.02 - Math.abs(sn) * u * 0.02 * mv];
-    const w = f.trip > 0 ? [side * (bw + u * 0.13), shY - u * 0.04 + side * Math.sin(G.t * 6) * u * 0.17]         // dancing
-      : [side * (bw + u * 0.12 + Math.sin(ph * 1.7 + side) * u * 0.045), shY - u * 0.2 + Math.cos(ph * 2.1 + side * 1.3) * u * 0.07];   // flailing
-    return [lerp(c[0], w[0], pk), lerp(c[1], w[1], pk)];
-  };
-  const hl = hand(-1), hrr = hand(1);
+  const panic = S.panic, [hl, hrr] = S.hands;
   const arm = (side, h) => { const sx = side * bw, sy = shY + u * 0.02; limb2(sx, sy, (sx + h[0]) / 2 + side * u * 0.07, (sy + h[1]) / 2 + u * 0.055, h[0], h[1], armW, armCol); };
   backProps();
   arm(-1, hl);
@@ -1308,9 +1268,11 @@ function drawBubble(p, st, minY) {
 let _font = null;
 function getComputedStyleFont() { return _font || (_font = '"Nunito", "Trebuchet MS", system-ui, sans-serif'); }
 
-// ===== 065 styles: alternative looks for the crowd, built on the same animation rig =====
-// MOCK-UP for comparing art directions. poseOf() mirrors the rig maths in drawPerson (06); once a look is chosen,
-// fold the winner into one renderer and delete the rest.
+// ===== 065 styles: the looks, and the one animation rig they all share =====
+// Three permanent looks the player can switch between at any time: cartoon (drawn in 06), sign people and paper
+// cut-outs (drawn here). poseOf() is the only place movement is worked out; every look draws from the pose it
+// returns, so a change to how people move shows up in all three. A new character, prop or effect needs drawing
+// in drawPerson (06) and in buildParts (here).
 const PAPER = '#fbf6ea', SLATE = '#27303f';
 const SIGN_CAPTIONS = ['CAUTION: WET', 'OUT OF ORDER', 'OCCUPIED', 'EMPLOYEES MUST WASH HANDS', 'SLIPPERY WHEN SOILED', 'PLEASE DO NOT FEED THE MONKEY',
   'THIS STALL IS CLOSED', 'NO SMOKING. NO FLINGING.', 'WASH HANDS. THEN WASH AGAIN.', 'CLEANUP ON AISLE YOU', 'NOW WASH YOUR EVERYTHING'];
@@ -1338,7 +1300,8 @@ function poseOf(p, fps) {
     bob: mv * Math.abs(cs) * u * gait.bob * (run ? 1.8 : 1) + (f.burn > 0 && !still ? Math.abs(sn) * u * 0.03 : 0),
     sway: still ? 0 : mv * sn * u * gait.sway + (f.trip > 0 ? Math.sin(T * 6) * u * 0.035 : 0) + (f.stuck > 0 ? Math.sin(T * 9) * u * 0.012 : 0),
     squash: still ? 1 : 1 + hk * 0.12 * Math.sin(ht * 22) + (f.stuck > 0 ? Math.sin(T * 9) * 0.035 : 0),
-    droop: f.sick > 0 && !still ? u * 0.012 : 0 };
+    droop: f.sick > 0 && !still ? u * 0.012 : 0,
+    lookX: still || front ? 0 : dir * mv * (1 - pk) * hr * 0.2 };      // the face drifts toward where they are heading
   S.lean = still ? 0 : dir * mv * (run ? 0.13 : 0.035) - hk * 0.3 * Math.cos(ht * 15) * (p.hitSide || 1) + (f.sick > 0 ? Math.sin(T * 2.2 + p.id) * 0.05 : 0);
   S.headTilt = still ? 0 : -S.lean * 0.6 + sn * 0.035 * mv + (f.trip > 0 ? Math.sin(T * 6) * 0.2 : 0) + pk * Math.sin(ph * 2) * 0.06;
   const stride = u * (gait.stride || 0.06) * mv * (run ? 1.5 : 1), lift = u * gait.lift * mv * (run ? 1.9 : 1), ground = -u * 0.015;
@@ -1352,7 +1315,7 @@ function poseOf(p, fps) {
   });
   S.hands = [-1, 1].map((side) => {
     let c;
-    if (p.state === 'pose' && d.prop === 'selfie') c = side > 0 ? [bw + u * 0.14, shY - u * 0.08] : [-bw - u * 0.07, shY - u * 0.03];
+    if (p.state === 'pose' && d.prop === 'selfie') c = side > 0 ? [bw + u * 0.14, shY - u * 0.08] : [-bw - u * 0.07, shY - u * 0.03 + Math.sin(T * 5) * u * 0.012];
     else if (p.state === 'pose' && d.prop === 'camera') c = [side * bw * 0.5, headY + hr * 0.6];
     else if (d.prop === 'phone' && side < 0) c = [-bw * 0.9, headY + hr * 0.4];
     else if (d.prop === 'cart') c = [side * bw * 1.2, hipY - u * 0.02];
@@ -1553,6 +1516,58 @@ function drawStyled(p, st) {
   ctx.restore();
 }
 
+// ===== 066 paper world: the park as a cut-paper diorama, for the paper cut-outs look =====
+// Every piece is a flat sheet with a torn white edge and a shadow on the sheet behind it. Layers slide past each
+// other at different speeds when you look around, like a pop-up book.
+function paperPiece(path, col, sh = 4, bd = 2.5) {
+  ctx.lineJoin = 'round';
+  if (sh) { ctx.save(); ctx.translate(sh * 0.7, sh); ctx.beginPath(); path(); ctx.fillStyle = 'rgba(20,12,4,.2)'; ctx.fill(); ctx.restore(); }
+  ctx.beginPath(); path(); ctx.fillStyle = PAPER; ctx.strokeStyle = PAPER; ctx.lineWidth = bd * 2; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); path(); ctx.fillStyle = col; ctx.fill();
+}
+function drawPaperPark() {
+  const hy = cam.hy, f = cam.f, tick = Math.floor(G.t * 10);          // the same stop-motion clock the puppets move on
+  ctx.fillStyle = G.tripT > 0 ? '#e7c8f2' : '#bfe0df'; ctx.fillRect(0, 0, W, H);                    // sky sheet
+  // sun: a star of rays with a disc glued on top, turned a notch every few frames
+  const sun = proj(0.25, 6.5, 14), turn = Math.floor(tick / 5) * 0.09;
+  paperPiece(() => { for (let i = 0; i < 20; i++) { const a = i / 20 * TAU + turn, r = f * (i % 2 ? 0.066 : 0.105); ctx[i ? 'lineTo' : 'moveTo'](sun.x + Math.cos(a) * r, sun.y + Math.sin(a) * r); } ctx.closePath(); }, '#f6c544', 3);
+  paperPiece(() => ctx.arc(sun.x, sun.y, f * 0.058, 0, TAU), '#ffe08a', 2);
+  // clouds drift by one small step at a time
+  const drift = tick * 0.0006, c0 = Math.floor((cam.yaw - drift - cam.half - 0.5) / 0.47), c1 = Math.ceil((cam.yaw - drift + cam.half + 0.5) / 0.47);
+  for (let i = c0; i <= c1; i++) {
+    if (sr(i, 5) < 0.45) continue;
+    const P = proj(i * 0.47 + drift, 4.6 + sr(i, 6) * 2.4, 14), r = f * (0.03 + sr(i, 7) * 0.016);
+    paperPiece(() => { for (const [dx, dy, k] of [[-1.5, 0.25, 0.8], [-0.5, -0.3, 1.1], [0.6, -0.1, 1], [1.5, 0.3, 0.75]]) { ctx.moveTo(P.x + dx * r + k * r, P.y + dy * r); ctx.arc(P.x + dx * r, P.y + dy * r, k * r, 0, TAU); } }, '#ffffff', 3, 0);
+  }
+  // a ridge of hills: one wavy sheet. `slide` < 1 makes distant layers move less than near ones.
+  const ridge = (col, base, amp, freq, slide, seed) => paperPiece(() => {
+    ctx.moveTo(-10, H + 10);
+    for (let x = -10; x <= W + 30; x += 26) { const wx = cam.yaw * slide + (x - W / 2) / f; ctx.lineTo(x, hy - f * (base + amp * (Math.sin(wx * freq + seed) * 0.6 + Math.sin(wx * freq * 2.3 + seed * 3) * 0.4))); }
+    ctx.lineTo(W + 10, H + 10); ctx.closePath();
+  }, col, 4);
+  ridge(G.tripT > 0 ? '#c9a6ef' : '#a9cfa0', 0.07, 0.035, 2.3, 0.45, 1.3);
+  // trees and the zoo gate stand between the two ridges
+  const i0 = Math.floor((cam.yaw - cam.half - 0.4) / 0.31), i1 = Math.ceil((cam.yaw + cam.half + 0.4) / 0.31);
+  for (let i = i0; i <= i1; i++) {
+    const P = proj(i * 0.31, 0, 13), s = P.s * (0.8 + sr(i, 2) * 0.6);
+    if (((i % 7) + 7) % 7 === 0) {
+      paperPiece(() => { ctx.rect(P.x - s * 1.6, P.y - s * 2.6, s * 0.3, s * 2.7); ctx.rect(P.x + s * 1.3, P.y - s * 2.6, s * 0.3, s * 2.7); }, '#8a5a2b', 3, 1.5);
+      paperPiece(() => ctx.rect(P.x - s * 1.9, P.y - s * 3.3, s * 3.8, s * 0.9), '#f6c544', 3, 1.5);
+      ctx.fillStyle = INK; ctx.font = `${Math.round(s * 0.62)}px ${DISPLAY_FONT}`; ctx.textAlign = 'center'; ctx.fillText('ZOO', P.x, P.y - s * 2.62);
+    } else {
+      paperPiece(() => ctx.rect(P.x - s * 0.12, P.y - s * 1.5, s * 0.24, s * 1.6), '#8a5a2b', 2, 1.5);
+      if (sr(i, 3) > 0.5) paperPiece(() => { ctx.moveTo(P.x, P.y - s * 3.3); ctx.lineTo(P.x + s * 0.95, P.y - s * 1.1); ctx.lineTo(P.x - s * 0.95, P.y - s * 1.1); ctx.closePath(); }, '#3f9a5f', 3, 1.5);
+      else paperPiece(() => { ctx.arc(P.x, P.y - s * 2.1, s * 0.95, 0, TAU); ctx.moveTo(P.x - s * 0.1, P.y - s * 1.6); ctx.arc(P.x - s * 0.6, P.y - s * 1.6, s * 0.55, 0, TAU); ctx.moveTo(P.x + s * 1.2, P.y - s * 1.7); ctx.arc(P.x + s * 0.65, P.y - s * 1.7, s * 0.55, 0, TAU); }, '#57ab6c', 3, 1.5);
+    }
+  }
+  ridge(G.tripT > 0 ? '#b58ae8' : '#86bd80', 0.012, 0.016, 3.7, 0.8, 4.1);
+  // the ground sheet and the path strip glued across it, each with a slightly uneven cut
+  const wavy = (y, amp, seed) => { for (let x = -10; x <= W + 30; x += 30) ctx.lineTo(x, y + Math.sin((cam.yaw * f + x) * 0.021 + seed) * amp); };
+  paperPiece(() => { ctx.moveTo(-10, H + 10); wavy(hy + f * 0.012, 2.5, 0.7); ctx.lineTo(W + 10, H + 10); ctx.closePath(); }, G.tripT > 0 ? '#a57be0' : '#7cb878', 4);
+  const yA = hy + CAM_H * f / 9.6, yB = hy + CAM_H * f / 3.1;
+  paperPiece(() => { ctx.moveTo(-10, yB); wavy(yA, 2, 2.1); ctx.lineTo(W + 10, yB); for (let x = W + 30; x >= -10; x -= 30) ctx.lineTo(x, yB + Math.sin((cam.yaw * f + x) * 0.017 + 5) * 3); ctx.closePath(); }, '#e6d2a2', 3);
+}
+
 // ===== 07 render: the park, the food, the flying objects, the monkey's hands, screen effects =====
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 const DISPLAY_FONT = '"Luckiest Guy","Bangers",Impact,"Arial Black",sans-serif';
@@ -1608,9 +1623,12 @@ function drawCanopy() {
   const grey = Style.id === 'sign';
   ctx.fillStyle = Pass.on ? (grey ? 'rgba(60,68,80,.82)' : 'rgba(18,99,63,.82)') : grey ? '#4a5361' : '#12633f';
   const n = Math.ceil(W / 46) + 2, off = ((cam.yaw * cam.f) % 46 + 46) % 46;
-  ctx.beginPath(); ctx.moveTo(0, 0);
-  for (let i = -1; i < n; i++) { const x = i * 46 - off; ctx.quadraticCurveTo(x + 23, 46 + 16 * sr(i + Math.floor(cam.yaw * cam.f / 46), 7), x + 46, 8); }
-  ctx.lineTo(W, 0); ctx.closePath(); ctx.fill();
+  const leaves = () => {
+    ctx.moveTo(-60, -10);
+    for (let i = -1; i < n; i++) { const x = i * 46 - off; ctx.quadraticCurveTo(x + 23, 46 + 16 * sr(i + Math.floor(cam.yaw * cam.f / 46), 7), x + 46, 8); }
+    ctx.lineTo(W + 60, -10); ctx.closePath();
+  };
+  if (Style.id === 'paper') paperPiece(leaves, '#2f7d4f', 5); else { ctx.beginPath(); leaves(); ctx.fill(); }
 }
 function drawFood(f) {
   const s = foodScreen(f); if (s.x < -80 || s.x > W + 80) return;
@@ -1689,7 +1707,7 @@ function render() {
   ctx.save();
   if (G.shake > 0) ctx.translate(frand(-1, 1) * G.shake * 9, frand(-1, 1) * G.shake * 9);
   if (!Pass.on) {
-    drawBackdrop();
+    if (Style.id === 'paper') drawPaperPark(); else drawBackdrop();
     if (Style.id === 'sign') {      // the sign world is grey: only food and what you fling have colour
       ctx.globalCompositeOperation = 'saturation';
       if (ctx.globalCompositeOperation === 'saturation') { ctx.fillStyle = '#808080'; ctx.fillRect(-20, -20, W + 40, H + 40); }

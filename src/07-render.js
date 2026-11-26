@@ -53,9 +53,12 @@ function drawCanopy() {
   const grey = Style.id === 'sign';
   ctx.fillStyle = Pass.on ? (grey ? 'rgba(60,68,80,.82)' : 'rgba(18,99,63,.82)') : grey ? '#4a5361' : '#12633f';
   const n = Math.ceil(W / 46) + 2, off = ((cam.yaw * cam.f) % 46 + 46) % 46;
-  ctx.beginPath(); ctx.moveTo(0, 0);
-  for (let i = -1; i < n; i++) { const x = i * 46 - off; ctx.quadraticCurveTo(x + 23, 46 + 16 * sr(i + Math.floor(cam.yaw * cam.f / 46), 7), x + 46, 8); }
-  ctx.lineTo(W, 0); ctx.closePath(); ctx.fill();
+  const leaves = () => {
+    ctx.moveTo(-60, -10);
+    for (let i = -1; i < n; i++) { const x = i * 46 - off; ctx.quadraticCurveTo(x + 23, 46 + 16 * sr(i + Math.floor(cam.yaw * cam.f / 46), 7), x + 46, 8); }
+    ctx.lineTo(W + 60, -10); ctx.closePath();
+  };
+  if (Style.id === 'paper') paperPiece(leaves, '#2f7d4f', 5); else { ctx.beginPath(); leaves(); ctx.fill(); }
 }
 function drawFood(f) {
   const s = foodScreen(f); if (s.x < -80 || s.x > W + 80) return;
@@ -134,7 +137,7 @@ function render() {
   ctx.save();
   if (G.shake > 0) ctx.translate(frand(-1, 1) * G.shake * 9, frand(-1, 1) * G.shake * 9);
   if (!Pass.on) {
-    drawBackdrop();
+    if (Style.id === 'paper') drawPaperPark(); else drawBackdrop();
     if (Style.id === 'sign') {      // the sign world is grey: only food and what you fling have colour
       ctx.globalCompositeOperation = 'saturation';
       if (ctx.globalCompositeOperation === 'saturation') { ctx.fillStyle = '#808080'; ctx.fillRect(-20, -20, W + 40, H + 40); }

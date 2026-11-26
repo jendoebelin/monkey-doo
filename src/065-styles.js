@@ -1,6 +1,8 @@
-// ===== 065 styles: alternative looks for the crowd, built on the same animation rig =====
-// MOCK-UP for comparing art directions. poseOf() mirrors the rig maths in drawPerson (06); once a look is chosen,
-// fold the winner into one renderer and delete the rest.
+// ===== 065 styles: the looks, and the one animation rig they all share =====
+// Three permanent looks the player can switch between at any time: cartoon (drawn in 06), sign people and paper
+// cut-outs (drawn here). poseOf() is the only place movement is worked out; every look draws from the pose it
+// returns, so a change to how people move shows up in all three. A new character, prop or effect needs drawing
+// in drawPerson (06) and in buildParts (here).
 const PAPER = '#fbf6ea', SLATE = '#27303f';
 const SIGN_CAPTIONS = ['CAUTION: WET', 'OUT OF ORDER', 'OCCUPIED', 'EMPLOYEES MUST WASH HANDS', 'SLIPPERY WHEN SOILED', 'PLEASE DO NOT FEED THE MONKEY',
   'THIS STALL IS CLOSED', 'NO SMOKING. NO FLINGING.', 'WASH HANDS. THEN WASH AGAIN.', 'CLEANUP ON AISLE YOU', 'NOW WASH YOUR EVERYTHING'];
@@ -28,7 +30,8 @@ function poseOf(p, fps) {
     bob: mv * Math.abs(cs) * u * gait.bob * (run ? 1.8 : 1) + (f.burn > 0 && !still ? Math.abs(sn) * u * 0.03 : 0),
     sway: still ? 0 : mv * sn * u * gait.sway + (f.trip > 0 ? Math.sin(T * 6) * u * 0.035 : 0) + (f.stuck > 0 ? Math.sin(T * 9) * u * 0.012 : 0),
     squash: still ? 1 : 1 + hk * 0.12 * Math.sin(ht * 22) + (f.stuck > 0 ? Math.sin(T * 9) * 0.035 : 0),
-    droop: f.sick > 0 && !still ? u * 0.012 : 0 };
+    droop: f.sick > 0 && !still ? u * 0.012 : 0,
+    lookX: still || front ? 0 : dir * mv * (1 - pk) * hr * 0.2 };      // the face drifts toward where they are heading
   S.lean = still ? 0 : dir * mv * (run ? 0.13 : 0.035) - hk * 0.3 * Math.cos(ht * 15) * (p.hitSide || 1) + (f.sick > 0 ? Math.sin(T * 2.2 + p.id) * 0.05 : 0);
   S.headTilt = still ? 0 : -S.lean * 0.6 + sn * 0.035 * mv + (f.trip > 0 ? Math.sin(T * 6) * 0.2 : 0) + pk * Math.sin(ph * 2) * 0.06;
   const stride = u * (gait.stride || 0.06) * mv * (run ? 1.5 : 1), lift = u * gait.lift * mv * (run ? 1.9 : 1), ground = -u * 0.015;
@@ -42,7 +45,7 @@ function poseOf(p, fps) {
   });
   S.hands = [-1, 1].map((side) => {
     let c;
-    if (p.state === 'pose' && d.prop === 'selfie') c = side > 0 ? [bw + u * 0.14, shY - u * 0.08] : [-bw - u * 0.07, shY - u * 0.03];
+    if (p.state === 'pose' && d.prop === 'selfie') c = side > 0 ? [bw + u * 0.14, shY - u * 0.08] : [-bw - u * 0.07, shY - u * 0.03 + Math.sin(T * 5) * u * 0.012];
     else if (p.state === 'pose' && d.prop === 'camera') c = [side * bw * 0.5, headY + hr * 0.6];
     else if (d.prop === 'phone' && side < 0) c = [-bw * 0.9, headY + hr * 0.4];
     else if (d.prop === 'cart') c = [side * bw * 1.2, hipY - u * 0.02];
