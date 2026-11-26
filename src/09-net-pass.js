@@ -154,14 +154,20 @@ function wireToggles() {
     const b = $(id); let busy = false;
     b.addEventListener('click', async () => {
       if (busy) return; busy = true;
-      if (obj.on) { obj.disable(); b.setAttribute('aria-pressed', 'false'); }
+      if (obj.on) obj.disable();
       else {
-        try { await obj.enable(); b.setAttribute('aria-pressed', 'true'); $(noteId).textContent = okText; }
-        catch (e) { obj.disable(); b.setAttribute('aria-pressed', 'false'); $(noteId).textContent = failText; toast(failText); }
+        try { await obj.enable(); $(noteId).textContent = okText; }
+        catch (e) { obj.disable(); $(noteId).textContent = failText; toast(failText); }
       }
-      busy = false;
+      sync(); busy = false;
     });
   };
+  // The three switches depend on each other (room targets needs the camera), so always show what is really on.
+  const sync = () => {
+    if (Room.on && !Pass.on) Room.disable();
+    $('t-cam').setAttribute('aria-pressed', String(Pass.on)); $('t-gyro').setAttribute('aria-pressed', String(Gyro.on)); $('t-room').setAttribute('aria-pressed', String(Room.on));
+  };
+  tog('t-room', 't-room-note', Room, 'On. Walls smear and ledges catch drips right away. Object spotting is a one-time 20 MB download.', 'Room targets need the passthrough camera, which is not available in this view.');
   tog('t-cam', 't-cam-note', Pass, 'On. The park is now wherever you are standing.', 'No camera available in this view. Playing in the cartoon park.');
   tog('t-gyro', 't-gyro-note', Gyro, 'On. Hold the phone up like a camera and turn around.', 'No motion sensors available in this view. Aim by tapping.');
   $('t-snd').addEventListener('click', () => { Sfx.on = !Sfx.on; store.set('snd', Sfx.on); $('t-snd').setAttribute('aria-pressed', String(Sfx.on)); if (Sfx.on) { Sfx.init(); Sfx.fart(); } });
@@ -177,7 +183,7 @@ function boot() {
   resize(); window.addEventListener('resize', resize);
   if (window.ResizeObserver) new ResizeObserver(resize).observe(cv);
   wireMenus(); wireToggles(); Net.ready = Net.init();
-  window.MonkeyDoo = { G, cam, FOODS, PEOPLE, spawnFood, digest, makePerson, FOOD_BY_ID, PERSON_BY_ID, spawnKeeper, fling, personBox, Net, Input, Gyro, Pass, step: (dt) => { if (G.state === 'play') update(dt); }, render, startGame, endRound, actAt };   // for tinkering and tests
+  window.MonkeyDoo = { G, cam, FOODS, PEOPLE, spawnFood, digest, makePerson, FOOD_BY_ID, PERSON_BY_ID, spawnKeeper, fling, personBox, Net, Input, Gyro, Pass, Room, step: (dt) => { if (G.state === 'play') update(dt); }, render, startGame, endRound, actAt };   // for tinkering and tests
   document.addEventListener('visibilitychange', () => { if (document.hidden && G.mode !== 'live') pause(); });
   requestAnimationFrame(frame);
 }

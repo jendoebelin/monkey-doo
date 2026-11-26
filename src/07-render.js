@@ -133,6 +133,7 @@ function render() {
   if (G.shake > 0) ctx.translate(frand(-1, 1) * G.shake * 9, frand(-1, 1) * G.shake * 9);
   if (!Pass.on) drawBackdrop();
   for (const d of G.decals) { const P = proj(d.th, 0, d.z); if (P.x < -200 || P.x > W + 200) continue; ctx.save(); ctx.translate(P.x, P.y); ctx.scale(1, 0.3); ctx.globalAlpha = 0.85; blob(0, 0, d.r * P.s, d.col, d.seed); ctx.restore(); }
+  if (playing) Room.draw();
   const items = [];
   for (const p of G.people) items.push([p.z, 0, p]);
   for (const c of G.clouds) items.push([c.z - 0.01, 1, c]);
@@ -154,7 +155,10 @@ function render() {
   ctx.globalAlpha = 1;
   for (const t of G.texts) {
     ctx.globalAlpha = clamp(1.6 - t.t * 1.6, 0, 1); ctx.font = `${t.size}px ${DISPLAY_FONT}`; ctx.textAlign = 'center';
-    ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText(t.text, t.x, t.y); ctx.fillStyle = t.col; ctx.fillText(t.text, t.x, t.y);
+    let tw = ctx.measureText(t.text).width;
+    if (tw > W - 20) { ctx.font = `${Math.max(11, Math.floor(t.size * (W - 20) / tw))}px ${DISPLAY_FONT}`; tw = ctx.measureText(t.text).width; }   // long callouts shrink to fit a phone
+    const tx = clamp(t.x, tw / 2 + 8, Math.max(tw / 2 + 8, W - tw / 2 - 8));
+    ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText(t.text, tx, t.y); ctx.fillStyle = t.col; ctx.fillText(t.text, tx, t.y);
   }
   ctx.globalAlpha = 1;
   if (playing) { drawHands(); drawGut(); }

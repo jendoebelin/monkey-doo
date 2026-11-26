@@ -37,7 +37,7 @@ const G = {
   invuln: 0, stun: 0, shake: 0, pieT: 0, tripT: 0, flash: 0, tsunami: 0, handKick: 0,
   stats: null, nextId: 1, gutRects: [], demo: false,
 };
-function freshStats() { return { hits: 0, flung: 0, eaten: 0, glittered: 0, infected: 0, frozen: 0, maxCombo: 0, netted: 0, fav: {} }; }
+function freshStats() { return { hits: 0, flung: 0, eaten: 0, glittered: 0, infected: 0, frozen: 0, maxCombo: 0, netted: 0, walls: 0, ledges: 0, real: 0, fav: {} }; }
 const intensity = () => (G.mode === 'solo' ? G.wave : 1 + Math.floor((G.roundLen - G.time) / 14));
 const later = (t, fn) => G.timers.push({ t, fn });
 

@@ -13,10 +13,35 @@ function limb(x1, y1, x2, y2, w, col) {
   ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.lineWidth = keep;
 }
+// A bendy two-part limb: a curve from joint to tip that bows through (kx, ky), so knees and elbows read without hard corners.
+function limb2(x1, y1, kx, ky, x2, y2, w, col) {
+  const keep = ctx.lineWidth, edge = Math.max(2, Math.min(5, w * 0.16)), cx = kx * 2 - (x1 + x2) / 2, cy = ky * 2 - (y1 + y2) / 2;
+  ctx.lineCap = 'round';
+  for (const [c, lw] of [[INK, w + edge], [col, w]]) { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx, cy, x2, y2); ctx.stroke(); }
+  ctx.lineWidth = keep;
+}
+// How each kind of person carries themselves. Fractions of body height: step length, foot lift, bounce, arm swing, hip sway.
+const GAITS = {
+  walk:    { stride: 0.07,  lift: 0.035, bob: 0.012, arm: 0.05,  sway: 0.006 },
+  jogger:  { stride: 0.1,   lift: 0.085, bob: 0.03,  arm: 0,     sway: 0.004 },
+  granny:  { stride: 0.03,  lift: 0.01,  bob: 0.004, arm: 0.015, sway: 0.012 },
+  gym:     { stride: 0.06,  lift: 0.03,  bob: 0.01,  arm: 0.03,  sway: 0.022 },
+  clown:   { stride: 0.06,  lift: 0.06,  bob: 0.022, arm: 0.07,  sway: 0.02 },
+  influ:   { stride: 0.065, lift: 0.03,  bob: 0.01,  arm: 0.06,  sway: 0.016 },
+  mime:    { stride: 0.085, lift: 0.07,  bob: 0.006, arm: 0.03,  sway: 0.004 },
+  bride:   { stride: 0.03,  lift: 0.01,  bob: 0.004, arm: 0.01,  sway: 0.008 },
+  vendor:  { stride: 0.04,  lift: 0.02,  bob: 0.006, arm: 0,     sway: 0.004 },
+  mascot:  { stride: 0.05,  lift: 0.04,  bob: 0.018, arm: 0.06,  sway: 0.02 },
+  keeper:  { stride: 0,     lift: 0.05,  bob: 0.014, arm: 0.03,  sway: 0.02 },
+  riot:    { stride: 0,     lift: 0.035, bob: 0.01,  arm: 0.02,  sway: 0.026 },
+  hazmat:  { stride: 0,     lift: 0.055, bob: 0.016, arm: 0.03,  sway: 0.02 },
+};
 function disc(x, y, r, fill, stroke) { ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r), 0, TAU); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); } }
 function blob(x, y, r, col, seed) {
-  ctx.fillStyle = col; ctx.beginPath();
-  for (let i = 0; i <= 10; i++) { const a = i / 10 * TAU, rad = r * (0.72 + 0.5 * sr(seed, i % 10)); ctx[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rad, y + Math.sin(a) * rad * 0.9); }
+  const n = 9, px = [], py = [];
+  for (let i = 0; i < n; i++) { const a = i / n * TAU, rad = r * (0.72 + 0.5 * sr(seed, i)); px.push(x + Math.cos(a) * rad); py.push(y + Math.sin(a) * rad * 0.9); }
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo((px[n - 1] + px[0]) / 2, (py[n - 1] + py[0]) / 2);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; ctx.quadraticCurveTo(px[i], py[i], (px[i] + px[j]) / 2, (py[i] + py[j]) / 2); }   // rounded, not polygonal
   ctx.closePath(); ctx.fill();
   ctx.fillRect(x - r * 0.18 + (sr(seed, 11) - 0.5) * r, y, r * 0.2, r * (0.9 + sr(seed, 12)));   // the drip
   ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.18, 0, TAU); ctx.fill();
@@ -39,45 +64,86 @@ function drawPerson(p) {
   let skin = f.sick > 0 ? '#a9c77a' : d.outfit === 'stripe' ? '#f7f7f7' : d.outfit === 'clown' ? '#fbeee6' : L.skin;
   let hair = L.hair;
   if (gold) { top = '#f2c200'; bottom = '#d9a900'; skin = '#ffe066'; hair = '#c99a00'; }
-  const still = frozen || gold || p.state === 'pose' || p.state === 'stagger';
-  const sw = still ? 0 : Math.sin(p.phase), panic = p.state === 'flee' || f.burn > 0 || f.stuck > 0 || f.trip > 0;
-  const bob = still ? 0 : Math.abs(Math.cos(p.phase)) * u * 0.012;
-  const lean = p.state === 'stagger' ? -0.12 : panic ? p.dir * 0.06 : 0;
+  // Pose: a few eased numbers drive the whole rig, so states blend into each other instead of snapping.
+  const still = frozen || gold, run = !still && (p.state === 'flee' || f.burn > 0);
+  const pk = still ? 0 : (p.pk || 0);                       // 0 calm .. 1 panicking
+  const mv = still ? 0 : (p.mv === undefined ? 1 : p.mv);   // 0 standing .. 1 moving
+  const ph = p.phase, sn = Math.sin(ph), cs = Math.cos(ph), gait = GAITS[d.id] || GAITS.walk;
+  const front = p.state === 'hunt' || (p.state === 'stagger' && p.prev === 'hunt');   // walking at the camera, not across it
+  const dir = front ? 0 : p.dir;
+  const ht = G.t - (p.hitAt === undefined ? -9 : p.hitAt), hk = !still && ht >= 0 && ht < 1 ? Math.exp(-5 * ht) : 0;   // recoil spring after a hit
+  const breath = still ? 0 : Math.sin(G.t * 2 + p.id) * u * 0.004;
+  const bob = mv * Math.abs(cs) * u * gait.bob * (run ? 1.8 : 1) + (f.burn > 0 && !still ? Math.abs(sn) * u * 0.03 : 0);
+  const sway = still ? 0 : mv * sn * u * gait.sway + (f.trip > 0 ? Math.sin(G.t * 6) * u * 0.035 : 0) + (f.stuck > 0 ? Math.sin(G.t * 9) * u * 0.012 : 0);
+  const lean = still ? 0 : dir * mv * (run ? 0.13 : 0.035) - hk * 0.3 * Math.cos(ht * 15) * (p.hitSide || 1) + (f.sick > 0 ? Math.sin(G.t * 2.2 + p.id) * 0.05 : 0);
+  const squash = still ? 1 : 1 + hk * 0.12 * Math.sin(ht * 22) + (f.stuck > 0 ? Math.sin(G.t * 9) * 0.035 : 0);
+  const headTilt = still ? 0 : -lean * 0.6 + sn * 0.035 * mv + (f.trip > 0 ? Math.sin(G.t * 6) * 0.2 : 0) + pk * Math.sin(ph * 2) * 0.06;
+  const lookX = still || front ? 0 : dir * mv * (1 - pk) * u * 0.092 * 0.2;
   const bw = u * 0.105 * p.wide;                       // half torso width
   const hipY = -u * 0.46, shY = -u * 0.76, headY = -u * 0.885, hr = u * 0.092;
 
   ctx.save(); ctx.translate(b.x, b.y); ctx.globalAlpha = p.alpha * far; ctx.lineWidth = lw; ctx.lineJoin = 'round';
   ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(0, 0, bw * 2, u * 0.03, 0, 0, TAU); ctx.fill();
   if (f.stuck > 0) { ctx.fillStyle = '#e0a020'; ctx.beginPath(); ctx.ellipse(0, 0, bw * 2.6, u * 0.04, 0, 0, TAU); ctx.fill(); }
-  ctx.translate(0, -bob); ctx.rotate(lean);
+  ctx.scale(2 - squash, squash); ctx.translate(0, -bob);
 
-  // --- props behind the body ---
+  // --- props behind the body (drawn later, once the torso transform is set) ---
+  const backProps = () => {
   if (d.prop === 'net') { const up = p.state === 'hunt' ? Math.sin(G.t * 5 + p.phase) * 0.15 : 0.5; ctx.save(); ctx.translate(bw * 1.5, shY + u * 0.1); ctx.rotate(0.35 + up); limb(0, u * 0.25, 0, -u * 0.5, u * 0.018, '#8a5a2b'); ctx.strokeStyle = INK; ctx.lineWidth = lw * 1.5; ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.ellipse(0, -u * 0.62, u * 0.13, u * 0.15, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.lineWidth = lw; }
   if (d.prop === 'umbrella') { const open = p.shield > 0; ctx.save(); ctx.translate(-bw * 1.3, shY); limb(0, u * 0.12, 0, -u * (open ? 0.42 : 0.2), u * 0.012, '#555'); ctx.fillStyle = open ? '#e84393' : '#8c2f5c'; ctx.strokeStyle = INK; ctx.beginPath(); if (open) { ctx.arc(bw * 1.2, -u * 0.4, u * 0.3, Math.PI, 0); } else { ctx.moveTo(-u * 0.03, -u * 0.2); ctx.lineTo(u * 0.03, -u * 0.2); ctx.lineTo(0, -u * 0.42); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  };
 
-  // --- legs ---
+  // --- legs: rubber-hose limbs with a knee, feet that lift and plant ---
   const skirt = d.outfit === 'gown' || d.outfit === 'floral', suitAll = d.outfit === 'hazmat' || d.outfit === 'banana';
-  const legW = u * 0.06 * Math.sqrt(p.wide), step = sw * u * 0.07;
+  const legW = u * 0.06 * Math.sqrt(p.wide);
+  const stride = u * (gait.stride || 0.06) * mv * (run ? 1.5 : 1), lift = u * gait.lift * mv * (run ? 1.9 : 1);
   const legCol = suitAll ? (d.outfit === 'banana' ? '#3b3b3b' : top) : d.outfit === 'sport' || d.outfit === 'tank' || d.outfit === 'crop' ? skin : bottom;
-  limb(-bw * 0.5, hipY, -bw * 0.5 - step, -u * 0.02 - Math.max(0, sw) * u * 0.03, legW, legCol);
-  limb(bw * 0.5, hipY, bw * 0.5 + step, -u * 0.02 - Math.max(0, -sw) * u * 0.03, legW, legCol);
+  const shoeCol = gold ? '#c99a00' : d.outfit === 'clown' ? '#e63946' : d.outfit === 'sport' ? '#ffffff' : suitAll ? legCol : '#2a1c12';
+  const leg = (side, s, c) => {
+    const hx = side * bw * 0.5 + sway * 0.6, ground = -u * 0.015;
+    let fx = side * bw * 0.42 + dir * s * stride, fy = ground - Math.max(0, c) * lift;
+    if (front) { fx = side * bw * 0.55; fy = ground - Math.max(0, s) * lift * 1.2; }
+    if (f.stuck > 0) { fx = side * bw * 0.6; fy = ground; }
+    const up = ground - fy;                                   // how far this foot is off the floor
+    const kx = (hx + fx) / 2 + (front ? side * (u * 0.012 + up * 0.9) : dir * (u * 0.03 + up * 1.6)), ky = (hipY + fy) / 2 - up * 0.5;
+    limb2(hx, hipY, kx, ky, fx, fy, legW, legCol);
+    const big = d.outfit === 'clown' ? 1.6 : 1;
+    ctx.fillStyle = shoeCol; ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.beginPath();
+    ctx.ellipse(fx + (front ? 0 : dir * legW * 0.4 * big), fy + legW * 0.12, legW * 0.95 * big, legW * 0.55 * big, 0, 0, TAU); ctx.fill(); ctx.stroke();
+  };
+  leg(-1, sn, cs); leg(1, -sn, -cs);
+  ctx.save(); ctx.translate(sway * 0.6, 0);
   if (skirt) { ctx.fillStyle = top; ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(-bw, hipY - u * 0.05); ctx.lineTo(bw, hipY - u * 0.05); ctx.lineTo(bw * (d.outfit === 'gown' ? 2.3 : 1.6), -u * (d.outfit === 'gown' ? 0.03 : 0.2)); ctx.lineTo(-bw * (d.outfit === 'gown' ? 2.3 : 1.6), -u * (d.outfit === 'gown' ? 0.03 : 0.2)); ctx.closePath(); ctx.fill(); ctx.stroke(); }
   else if (legCol === skin) { ctx.fillStyle = bottom; ctx.strokeStyle = INK; rr(-bw, hipY - u * 0.03, bw * 2, u * 0.11, u * 0.02); ctx.fill(); ctx.stroke(); }
 
-  // --- arms and torso ---
+  ctx.restore();
+
+  // --- arms and torso: everything above the hips sways, leans and recoils together ---
+  ctx.translate(sway, hipY); ctx.rotate(lean); ctx.translate(0, -hipY + breath);
   const armW = u * 0.05 * Math.sqrt(p.wide), armCol = d.outfit === 'tank' || d.outfit === 'crop' || d.outfit === 'hawaii' ? skin : top;
-  const wave = Math.sin(p.phase * 1.3);
+  const panic = pk > 0.5;
   const hand = (side) => {
-    if (panic) return [side * (bw + u * 0.13), shY - u * 0.2 + wave * side * u * 0.05];
-    if (p.state === 'pose' && d.prop === 'selfie' && side > 0) return [bw + u * 0.14, shY - u * 0.08];
-    if (p.state === 'pose' && d.prop === 'camera') return [side * bw * 0.5, shY + u * 0.02];
-    if (d.prop === 'phone' && side < 0) return [-bw * 0.9, headY + hr * 0.4];
-    if (d.prop === 'cart') return [side * bw * 1.2, hipY - u * 0.02];
-    if (d.prop === 'dumbbell' && side > 0) return [bw + u * 0.1, shY - u * 0.12 + wave * u * 0.04];
-    return [side * (bw + u * 0.03) - side * sw * u * 0.02, hipY + u * 0.02 + side * sw * u * 0.03];
+    let c;   // where this hand rests when calm
+    if (p.state === 'pose' && d.prop === 'selfie') c = side > 0 ? [bw + u * 0.14, shY - u * 0.08] : [-bw - u * 0.07, shY - u * 0.03 + Math.sin(G.t * 5) * u * 0.012];
+    else if (p.state === 'pose' && d.prop === 'camera') c = [side * bw * 0.5, headY + hr * 0.6];
+    else if (d.prop === 'phone' && side < 0) c = [-bw * 0.9, headY + hr * 0.4];
+    else if (d.prop === 'cart') c = [side * bw * 1.2, hipY - u * 0.02];
+    else if (d.prop === 'dumbbell' && side > 0) c = [bw + u * 0.1, shY - u * 0.08 + Math.sin(G.t * 4 + p.id) * u * 0.06];
+    else if (d.prop === 'net' && side > 0) c = [bw * 1.5, shY + u * 0.14];
+    else if (d.prop === 'umbrella' && side < 0) c = [-bw * 1.3, shY + u * 0.12];
+    else if (d.shieldKind === 'box' && p.shield > 0) c = [side * (bw + u * 0.08) + Math.sin(G.t * 3 + side) * u * 0.02, shY + u * 0.03 + Math.cos(G.t * 2.3 + side * 2) * u * 0.06];   // feeling the invisible wall
+    else if (f.sick > 0) c = [side * bw * 0.4, hipY - u * 0.1];                                                    // clutching the stomach
+    else if (d.id === 'jogger') c = [side * (bw + u * 0.02), shY + u * 0.15 - side * sn * u * 0.07 * mv];             // pumping elbows
+    else if (front) c = [side * (bw + u * 0.035), hipY + u * 0.02 - side * sn * u * 0.035 * mv];
+    else c = [side * (bw + u * 0.03) + dir * side * sn * u * gait.arm * mv, hipY + u * 0.02 - Math.abs(sn) * u * 0.02 * mv];
+    const w = f.trip > 0 ? [side * (bw + u * 0.13), shY - u * 0.04 + side * Math.sin(G.t * 6) * u * 0.17]         // dancing
+      : [side * (bw + u * 0.12 + Math.sin(ph * 1.7 + side) * u * 0.045), shY - u * 0.2 + Math.cos(ph * 2.1 + side * 1.3) * u * 0.07];   // flailing
+    return [lerp(c[0], w[0], pk), lerp(c[1], w[1], pk)];
   };
   const hl = hand(-1), hrr = hand(1);
-  limb(-bw, shY + u * 0.02, hl[0], hl[1], armW, armCol);
+  const arm = (side, h) => { const sx = side * bw, sy = shY + u * 0.02; limb2(sx, sy, (sx + h[0]) / 2 + side * u * 0.07, (sy + h[1]) / 2 + u * 0.055, h[0], h[1], armW, armCol); };
+  backProps();
+  arm(-1, hl);
   ctx.strokeStyle = INK; ctx.lineWidth = lw; ctx.fillStyle = top;
   if (d.outfit === 'banana') { ctx.beginPath(); ctx.ellipse(0, -u * 0.6, bw * 1.7, u * 0.42, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#5a3a1c'; ctx.fillRect(-u * 0.015, -u * 1.05, u * 0.03, u * 0.05); }
   else { rr(-bw, shY, bw * 2, hipY - shY + u * 0.02, u * 0.04); ctx.fill(); ctx.stroke(); }
@@ -90,10 +156,11 @@ function drawPerson(p) {
   if (d.outfit === 'khaki') { ctx.fillStyle = '#8a7748'; ctx.fillRect(-bw * 0.7, shY + u * 0.07, bw * 0.5, u * 0.05); ctx.fillRect(bw * 0.2, shY + u * 0.07, bw * 0.5, u * 0.05); }
   if (d.outfit === 'riot') { ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(u * 0.05)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('ZOO', 0, shY + u * 0.12); }
   if (d.sash) { ctx.strokeStyle = '#d62828'; ctx.lineWidth = u * 0.035; ctx.beginPath(); ctx.moveTo(-bw, shY + u * 0.02); ctx.lineTo(bw, hipY); ctx.stroke(); ctx.lineWidth = lw; }
-  limb(bw, shY + u * 0.02, hrr[0], hrr[1], armW, armCol);
+  arm(1, hrr);
   disc(hl[0], hl[1], armW * 0.6, skin, INK); disc(hrr[0], hrr[1], armW * 0.6, skin, INK);
 
-  // --- head ---
+  // --- head: counter-tilts against the body, droops when sick, bobs when dancing ---
+  ctx.save(); ctx.translate(0, headY + hr); ctx.rotate(headTilt); ctx.translate(0, -headY - hr + (f.sick > 0 && !still ? u * 0.012 : 0));
   ctx.lineWidth = lw;
   if (d.outfit === 'hazmat') { ctx.fillStyle = top; ctx.strokeStyle = INK; rr(-hr * 1.35, headY - hr * 1.4, hr * 2.7, hr * 2.8, hr * 0.8); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#9fd8e8'; rr(-hr * 0.95, headY - hr * 0.7, hr * 1.9, hr * 1.2, hr * 0.3); ctx.fill(); ctx.stroke(); }
   else {
@@ -110,15 +177,23 @@ function drawPerson(p) {
     // face
     const shock = p.pooed > 0 || panic || p.state === 'stagger', ey = headY - hr * 0.08, ex = hr * 0.38;
     if (!gold) {
+      ctx.save(); ctx.translate(lookX, 0);                    // the face drifts toward where they are heading
+      const blink = !frozen && ((G.t * 0.31 + p.id * 0.173) % 1) < 0.035, talk = p.sayT > 0 && !frozen;
       if (f.trip > 0) { for (const sx of [-ex, ex]) { for (let i = 3; i > 0; i--) disc(sx, ey, hr * 0.1 * i, ['#ff4fa3', '#ffd23f', '#7df9ff'][(i + Math.floor(G.t * 8)) % 3]); } }
       else if (shock) { disc(-ex, ey, hr * 0.25, '#fff', INK); disc(ex, ey, hr * 0.25, '#fff', INK); disc(-ex, ey, hr * 0.08, INK); disc(ex, ey, hr * 0.08, INK); }
+      else if (blink) { ctx.strokeStyle = INK; ctx.beginPath(); ctx.moveTo(-ex - hr * 0.12, ey); ctx.lineTo(-ex + hr * 0.12, ey); ctx.moveTo(ex - hr * 0.12, ey); ctx.lineTo(ex + hr * 0.12, ey); ctx.stroke(); }
       else { disc(-ex, ey, hr * 0.1, INK); disc(ex, ey, hr * 0.1, INK); }
       ctx.strokeStyle = INK; ctx.fillStyle = '#5a1a1a'; ctx.beginPath();
-      if (shock) { ctx.ellipse(0, headY + hr * 0.48, hr * 0.26, hr * 0.32, 0, 0, TAU); ctx.fill(); } else { ctx.arc(0, headY + hr * 0.3, hr * 0.3, 0.15 * Math.PI, 0.85 * Math.PI); }
+      const yap = Math.abs(Math.sin(G.t * 13 + p.id));
+      if (shock) { ctx.ellipse(0, headY + hr * 0.48, hr * (0.22 + (talk || panic ? yap * 0.07 : 0.04)), hr * (0.2 + (talk || panic ? yap * 0.16 : 0.12)), 0, 0, TAU); ctx.fill(); }
+      else if (talk) { ctx.ellipse(0, headY + hr * 0.4, hr * 0.2, hr * (0.05 + yap * 0.16), 0, 0, TAU); ctx.fill(); }
+      else { ctx.arc(0, headY + hr * 0.3, hr * 0.3, 0.15 * Math.PI, 0.85 * Math.PI); }
       ctx.stroke();
       if (d.beard) { ctx.fillStyle = hair; ctx.beginPath(); ctx.arc(0, headY + hr * 0.25, hr * 0.98, 0.05 * Math.PI, 0.95 * Math.PI); ctx.lineTo(0, headY + hr * 1.5); ctx.closePath(); ctx.fill(); disc(0, headY + hr * 0.5, hr * 0.16, '#5a1a1a'); }
       if (d.outfit === 'clown') disc(0, headY + hr * 0.12, hr * 0.22, '#e63946', INK);
       if (d.outfit === 'stripe') { disc(-ex, ey + hr * 0.42, hr * 0.1, '#e63946'); disc(ex, ey + hr * 0.42, hr * 0.1, '#e63946'); }
+      if (run && pk > 0.6) { for (const sx of [-1, 1]) { const k = (G.t * 2.2 + p.id * 0.37 + (sx > 0 ? 0.5 : 0)) % 1; ctx.globalAlpha *= 1 - k; disc(sx * hr * (1.1 + k * 0.7), headY - hr * 0.5 + k * k * hr * 1.4, hr * 0.11, '#9fe3ff'); ctx.globalAlpha /= 1 - k; } }   // flying sweat
+      ctx.restore();
     }
     // hats
     ctx.strokeStyle = INK; ctx.lineWidth = lw; const ht = headY - hr * 0.55;
@@ -134,6 +209,8 @@ function drawPerson(p) {
     if (d.hat === 'wig') { for (let i = 0; i < 5; i++) disc(Math.cos(Math.PI + i / 4 * Math.PI) * hr * 1.05, headY - hr * 0.2 + Math.sin(Math.PI + i / 4 * Math.PI) * hr * 0.95, hr * 0.48, ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#f15bb5'][i], INK); }
     if (d.hat === 'veil') { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.moveTo(-hr, headY - hr * 0.8); ctx.lineTo(hr, headY - hr * 0.8); ctx.lineTo(hr * 1.9, shY + u * 0.2); ctx.lineTo(-hr * 1.9, shY + u * 0.2); ctx.closePath(); ctx.fill(); }
   }
+
+  ctx.restore();
 
   // --- props in front ---
   ctx.strokeStyle = INK; ctx.lineWidth = lw;

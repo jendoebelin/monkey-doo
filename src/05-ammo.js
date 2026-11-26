@@ -112,7 +112,8 @@ function land(s) {
   if (s.exclude && p && s.exclude.includes(p.id)) p = null;
   const def = s.def, fx = s.fx || def.fx, th = p ? p.th : s.th1, z = p ? p.z : s.z1;
   const quiet = !!s.minor;
-  const ground = () => { if (s.y1 < 0.3 && s.z1 < 11.5) addDecal(s.th1, s.z1, def.col, s.mini ? 0.16 : undefined); burst(P.x, P.y, s.mini ? 3 : 7, def.col, { max: 150 }); if (!quiet) Sfx.splat(); };
+  const room = !p && !s.npc && Room.land(P.x, P.y, def, s);      // passthrough: it hit the real room instead
+  const ground = () => { if (room) return; if (s.y1 < 0.3 && s.z1 < 11.5) addDecal(s.th1, s.z1, def.col, s.mini ? 0.16 : undefined); burst(P.x, P.y, s.mini ? 3 : 7, def.col, { max: 150 }); if (!quiet) Sfx.splat(); };
   const R = (r) => r * G.mods.splash;
   const boom = (r, cols, kind) => { const px = cam.f / z * R(r); burst(P.x, P.y, 34, cols, { max: px * 2.4, min: px * 0.5, kind: kind || 'blob', r1: 8, g: 200 }); G.shake = Math.max(G.shake, 0.5); };
   if (s.npc) { if (p && p.fx.trip <= 0) hitPerson(p, 1, def, { quiet: true }); return; }
@@ -183,7 +184,7 @@ function land(s) {
         const b = personBox(p); p.fx.gold = 4.5; p.fx.burn = p.fx.sick = p.fx.trip = 0; p.state = 'statue'; G.stats.hits++;
         addScore(p.def.pts * 10, b.x, b.y - b.h * 0.8, 'SOLID GOLD', '#fff3a0'); bumpCombo(); Sfx.gold(); G.flash = 0.6;
         burst(b.x, b.y - b.h / 2, 30, ['#ffd23f', '#fff3a0'], { kind: 'star', max: 360, g: 150 }); feed('Gilded ' + p.name + ', ' + p.title + '. Priceless.');
-      } else { ground(); Sfx.sad(); feed('You wasted the Golden Nugget. On the floor.'); }
+      } else { ground(); if (!room) { Sfx.sad(); feed('You wasted the Golden Nugget. On the floor.'); } }
       break;
     default: if (p) hitPerson(p, 1, def); else ground();
   }

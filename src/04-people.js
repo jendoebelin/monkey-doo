@@ -11,7 +11,7 @@ function makePerson(def, o = {}) {
     hp: def.hp + (def.threat ? Math.floor(intensity() / 5) : 0), shield: def.shield || 0, pooed: 0, splats: [],
     state: def.threat ? 'hunt' : 'walk', st: 0, phase: rand(TAU), alpha: 0, gone: false, arc: rand(1.6, 3.4), poseT: rand(2, 6),
     fx: { frozen: 0, stuck: 0, burn: 0, sick: 0, sickTick: 0, trip: 0, tripTick: 0, glitter: false, gold: 0 },
-    say: '', sayT: 0, cloudCd: 0,
+    say: '', sayT: 0, cloudCd: 0, pk: 0, mv: 1, hitAt: -9, hitSide: 1,
     look: { skin: pick(SKIN), hair: pick(HAIR), a: pick(BRIGHT), b: pick(BRIGHT), pants: pick(['#2d3a5a', '#3b3b3b', '#5a4632', '#1f4d3a', '#6b6b7a']), style: Math.floor(rand(4)) },
     name: pick(FIRST), title: def.w >= 9 ? pick(TITLES) : def.label,
   };
@@ -83,6 +83,7 @@ function hitPerson(p, dmg, ammo, o = {}) {
   if (p.fx.glitter) mult *= 2;
   if (p.def.threat) dmg += G.mods.keeperDmg;
   const first = p.pooed === 0;
+  p.hitAt = G.t; p.hitSide = Math.random() < 0.5 ? -1 : 1;
   p.hp -= dmg; p.pooed++; addSplat(p, ammo.col, dmg > 1);
   burst(cx, cy, o.quiet ? 5 : 12, ammo.col, { max: 240 });
   if (!o.quiet) { Sfx.splat(); Sfx.buzz(); }
@@ -120,6 +121,10 @@ function updatePeople(dt) {
     if (p.gone) continue;
     p.alpha = Math.min(1, p.alpha + dt * 2.5); p.st += dt; p.sayT -= dt; p.cloudCd -= dt;
     const f = p.fx;
+    // eased animation drivers (read by the drawing code): panic amount and moving amount
+    const wild = p.state === 'flee' || f.burn > 0 || f.stuck > 0 || f.trip > 0;
+    const going = (p.state === 'walk' || p.state === 'hunt' || p.state === 'flee' || p.state === 'leave') && f.stuck <= 0;
+    p.pk += ((wild ? 1 : 0) - p.pk) * Math.min(1, dt * 9); p.mv += ((going ? 1 : 0) - p.mv) * Math.min(1, dt * 7);
     if (f.gold > 0) { f.gold -= dt; if (f.gold <= 0) { const b = personBox(p); burst(b.x, b.y - b.h / 2, 26, ['#ffd23f', '#fff3a0', '#c99a00'], { kind: 'star', max: 320 }); p.gone = true; } continue; }
     if (f.frozen > 0) { f.frozen -= dt; continue; }
     if (f.sick > 0) {

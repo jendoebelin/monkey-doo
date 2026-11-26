@@ -86,7 +86,7 @@ function startGame(mode, seed) {
   G.mode = mode; rng = seed ? mulberry32(seed) : Math.random;
   G.score = 0; G.combo = 0; G.lives = 3; G.wave = 1; G.mods = freshMods(); G.taken = {}; G.stats = freshStats(); G.gut = [];
   G.buffs = { triple: 0, slow: 0, fever: 0 }; G.t = 0; G.invuln = 0; G.stun = 0; G.pieT = 0; G.tripT = 0; G.tsunami = 0; G.rollers = [];
-  clearWorld(); if (cam.wide) Gyro.recenter(); else { cam.yaw = 0; cam.pitch = 0; } camUpdate();
+  clearWorld(); Room.reset(); if (cam.wide) Gyro.recenter(); else { cam.yaw = 0; cam.pitch = 0; } camUpdate();
   beginWave(); setState('play');
 }
 function beginWave() {
@@ -124,7 +124,7 @@ function update(dt) {
   for (const k in G.buffs) G.buffs[k] = Math.max(0, G.buffs[k] - dt);
   G.nuggetT = Math.max(0, G.nuggetT - dt); G.invuln = Math.max(0, G.invuln - dt); G.stun = Math.max(0, G.stun - dt);
   if (G.combo > 0) { G.comboT -= dt; if (G.comboT <= 0) G.combo = 0; }
-  spawner(sdt); updatePeople(sdt); updateShots(dt); updateWorldBits(sdt); updateFx(dt);
+  spawner(sdt); updatePeople(sdt); updateShots(dt); updateWorldBits(sdt); updateFx(dt); Room.update(dt);
   if (Input.held && (G.buffs.fever > 0 || (G.gut.length && G.gut[0].def.fx === 'squirt'))) {
     G.sprayT -= dt; if (G.sprayT <= 0) { G.sprayT = 0.075; fling(Input.hx + frand(-8, 8), Input.hy + frand(-8, 8), true); }
   }
@@ -158,6 +158,7 @@ function statTiles() {
   const s = G.stats, box = $('over-stats'); box.textContent = '';
   const fav = Object.entries(s.fav).sort((a, b) => b[1] - a[1])[0];
   const rows = [['People ruined', s.hits], ['Flings', s.flung], ['Best combo', s.maxCombo], ['Snacks eaten', s.eaten], ['Glittered', s.glittered], ['Infected', s.infected], ['Shattered', s.frozen], ['Times netted', s.netted], ['Signature move', fav ? fav[0] : 'None']];
+  if (s.walls || s.real || s.ledges) rows.push(['Walls redecorated', s.walls], ['Ledges draped', s.ledges], ['Real things hit', s.real]);
   for (const [k, v] of rows) { const d = el('div'); d.appendChild(document.createTextNode(k + ': ')); d.appendChild(el('b', '', String(v))); box.appendChild(d); }
 }
 function scoreList(listEl, rows) {   // rows: [{name, score, me, note}]
